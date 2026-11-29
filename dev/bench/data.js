@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1794068711614,
+  "lastUpdate": 1795979455298,
   "repoUrl": "https://github.com/Zanders214/pre-drop",
   "entries": {
     "ZandersPreDrop DSP": [
@@ -679,6 +679,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "DSP load @48k/512",
             "value": 0.519,
+            "unit": "%"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "152227414+Zanders214@users.noreply.github.com",
+            "name": "Dennis Zanders",
+            "username": "Zanders214"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "69268b9996f79dbb9fd5577dbc4ab8d978e30405",
+          "message": "Merge pull request #24 from Zanders214/claude/zanders-rack-look\n\nGive PreDrop the Zanders rack look, in light, dark and Auto",
+          "timestamp": "2026-11-29T20:06:54+01:00",
+          "tree_id": "b9ce23aa15145ce1e2d17285603bc25e2c1fde56",
+          "url": "https://github.com/Zanders214/pre-drop/commit/69268b9996f79dbb9fd5577dbc4ab8d978e30405"
+        },
+        "date": 1795979454691,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "processBlock",
+            "value": 54385.887,
+            "unit": "ns/block"
+          },
+          {
+            "name": "DSP load @48k/512",
+            "value": 0.51,
             "unit": "%"
           }
         ]
