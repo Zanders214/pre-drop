@@ -191,10 +191,17 @@ private:
     };
     LinkControls link;
 
-    // The header's preset window, between the wordmark and the theme switch.
-    PresetButton presetButton;
-    Zanders::ThemeSwitch themeSwitch;
-    Zanders::Draw::PlateCache plate;
+    // The faceplate's own parts: the header's preset window (between the
+    // wordmark and the theme switch), the theme switch, and the cached plate.
+    struct Face
+    {
+        Face (PreDropAudioProcessor& p, juce::LookAndFeel& keys) : presets (p, keys) {}
+
+        PresetButton              presets;
+        Zanders::ThemeSwitch      themeSwitch;
+        Zanders::Draw::PlateCache plate;
+    };
+    Face face;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PreDropAudioProcessorEditor)
 };

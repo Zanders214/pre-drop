@@ -23,50 +23,116 @@ namespace Zanders
 {
     struct Theme
     {
-        bool isDark = false;
+        /** The brushed plate and what's engraved in it. */
+        struct Plate
+        {
+            juce::Colour top;
+            juce::Colour mid;
+            juce::Colour bottom;
+            juce::Colour edge;
+            juce::Colour brushLight;
+            juce::Colour brushDark;
+            juce::Colour bevel;          // the highlight under anything cut into the plate
+            juce::Colour groove;         // an engraved line's dark half
+            juce::Colour engrave;        // an engraved legend's shadow
+            float engraveOffset = 1.0f;  // +1 px down (light) or -1 px up (dark)
+        };
 
-        // The plate
-        juce::Colour plateTop, plateMid, plateBottom, plateEdge;
-        juce::Colour brushLight, brushDark, bevelLight, grooveLine;
+        /** Ink on the plate. */
+        struct Ink
+        {
+            juce::Colour strong;    // the house half of the wordmark
+            juce::Colour regular;   // legends, dial numbers, ticks
+            juce::Colour muted;     // readouts
+            juce::Colour warn;      // a warning on the plate
+            juce::Colour brand;     // the plug-in half of the wordmark
+        };
 
-        // Ink on the plate
-        juce::Colour inkStrong, ink, inkMuted, inkWarn, brandRed;
+        /** Black push keys (black in both themes; only their shadows change). */
+        struct Key
+        {
+            juce::Colour top;
+            juce::Colour bottom;
+            juce::Colour edge;
+            juce::Colour legend  { 0xffefe9d6 };
+            juce::Colour lampOff { 0xff4a2620 };
+            float shine = 0.0f;              // alpha of the white top-edge shine
+            float plateHighlight = 0.0f;     // alpha of the white line on the plate under a key
+            float drop = 0.0f;               // alpha of the black drop shadow
+            float dropBlur = 0.0f;
+        };
 
-        // Keys, windows and grooves
-        juce::Colour keyTop, keyBottom, keyEdge, window, meterWindow, groove;
+        /** Things cut into the plate: windows, grooves, the switch tray. */
+        struct Cut
+        {
+            juce::Colour window;
+            juce::Colour meterWindow;
+            juce::Colour groove;
+            juce::Colour idle { 0xff8a9098 };   // unselected icons and quiet text in a window
+            float inner = 0.0f;                 // alpha of the inner shadow
+            float bevel = 0.0f;                 // alpha of the plate's highlight under the cut
+            float meterInner = 0.0f;
+            float meterBevel = 0.0f;
+        };
 
-        // Knobs and faders
-        juce::Colour knurlHi, knurlLo, faderCapEdge, faderCapFace, faderCapLine;
+        struct Knob
+        {
+            juce::Colour knurlHi;
+            juce::Colour knurlLo;
+            juce::Colour capHi   { 0xfff1f2f4 };
+            juce::Colour capLo   { 0xff9a9ea4 };
+            juce::Colour capRim  { 0xff6f7379 };
+            juce::Colour pointer { 0xffc8321e };
+            float drop = 0.0f;
+            float dropBlur = 0.0f;
+            float ring = 0.0f;   // alpha of the faint ring round a skirt on the dark plate
+        };
 
-        // Screws
-        juce::Colour screwHi, screwMid, screwLo, screwSlot;
+        struct Fader
+        {
+            juce::Colour edge;
+            juce::Colour face;
+            juce::Colour line;
+        };
 
-        // LEDs and meters that change with the theme
-        juce::Colour ledSocket, meterLowOff, meterMidOff, meterHighOff;
+        struct Screw
+        {
+            juce::Colour hi;
+            juce::Colour mid;
+            juce::Colour lo;
+            juce::Colour slot;
+        };
 
-        // Shadows, as the alpha of black (or white) each one uses
-        float keyShine, keyPlateHighlight, keyDrop, keyDropBlur;
-        float recessInner, recessBevel, meterInner, meterBevel;
-        float knobDrop, knobDropBlur, knobRing;
-        juce::Colour engrave;   // the engraved legend's shadow colour
-        float engraveOffset;    // +1 px down (light) or -1 px up (dark)
+        struct Led
+        {
+            juce::Colour socket;
+            juce::Colour green  { 0xff39d353 };
+            juce::Colour blue   { 0xff3fa9ff };
+            juce::Colour red    { 0xffff4a3a };
+            juce::Colour amber  { 0xffffb020 };
+            juce::Colour status { 0xff5cff6e };
+        };
 
-        // The same in both themes
-        juce::Colour knobPointer { 0xffc8321e };
-        juce::Colour keyLegend   { 0xffefe9d6 };
-        juce::Colour switchIdle  { 0xff8a9098 };
-        juce::Colour capSilverHi { 0xfff1f2f4 };
-        juce::Colour capSilverLo { 0xff9a9ea4 };
-        juce::Colour capRim      { 0xff6f7379 };
-        juce::Colour ledGreen    { 0xff39d353 };
-        juce::Colour ledBlue     { 0xff3fa9ff };
-        juce::Colour ledRed      { 0xffff4a3a };
-        juce::Colour ledAmber    { 0xffffb020 };
-        juce::Colour ledStatus   { 0xff5cff6e };
-        juce::Colour keyLampOff  { 0xff4a2620 };
-        juce::Colour meterLow    { 0xff46e05a };
-        juce::Colour meterMid    { 0xffffbf2e };
-        juce::Colour meterHigh   { 0xffff4936 };
+        struct Meter
+        {
+            juce::Colour low  { 0xff46e05a };
+            juce::Colour mid  { 0xffffbf2e };
+            juce::Colour high { 0xffff4936 };
+            juce::Colour lowOff;
+            juce::Colour midOff;
+            juce::Colour highOff;
+        };
+
+        bool  isDark = false;
+        Plate plate;
+        Ink   ink;
+        Key   key;
+        Cut   cut;
+        Knob  knob;
+        Fader fader;
+        Screw screw;
+        Led   led;
+        Meter meter;
 
         static const Theme& light();
         static const Theme& dark();

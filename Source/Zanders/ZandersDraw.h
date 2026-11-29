@@ -22,8 +22,8 @@ namespace Zanders::Draw
     inline void engravedText (juce::Graphics& g, const juce::String& text, juce::Rectangle<float> area,
                               juce::Justification justification, juce::Colour colour, const Theme& t, float s)
     {
-        g.setColour (t.engrave);
-        g.drawText (text, area.translated (0.0f, t.engraveOffset * hairline (s)), justification, false);
+        g.setColour (t.plate.engrave);
+        g.drawText (text, area.translated (0.0f, t.plate.engraveOffset * hairline (s)), justification, false);
         g.setColour (colour);
         g.drawText (text, area, justification, false);
     }
@@ -32,18 +32,18 @@ namespace Zanders::Draw
     inline void engravedLineH (juce::Graphics& g, float x1, float x2, float y, const Theme& t, float s)
     {
         const float w = hairline (s);
-        g.setColour (t.grooveLine);
+        g.setColour (t.plate.groove);
         g.fillRect (juce::Rectangle (x1, y, x2 - x1, w));
-        g.setColour (t.bevelLight);
+        g.setColour (t.plate.bevel);
         g.fillRect (juce::Rectangle (x1, y + w, x2 - x1, w));
     }
 
     inline void engravedLineV (juce::Graphics& g, float x, float y1, float y2, const Theme& t, float s)
     {
         const float w = hairline (s);
-        g.setColour (t.grooveLine);
+        g.setColour (t.plate.groove);
         g.fillRect (juce::Rectangle (x, y1, w, y2 - y1));
-        g.setColour (t.bevelLight);
+        g.setColour (t.plate.bevel);
         g.fillRect (juce::Rectangle (x + w, y1, w, y2 - y1));
     }
 
@@ -51,21 +51,26 @@ namespace Zanders::Draw
     inline void engravedBox (juce::Graphics& g, juce::Rectangle<float> r, float radius, const Theme& t, float s)
     {
         const float w = hairline (s);
-        g.setColour (t.bevelLight);
+        g.setColour (t.plate.bevel);
         g.drawRoundedRectangle (r.translated (0.0f, w).reduced (w * 0.5f), radius, w);
-        g.setColour (t.grooveLine);
+        g.setColour (t.plate.groove);
         g.drawRoundedRectangle (r.reduced (w * 0.5f), radius, w);
     }
 
     //==============================================================================
+    /** How a cut into the plate looks: a window has a key-edge outline, the
+        LED meter's window is deeper, a groove has no outline. */
+    enum class CutStyle { window, meter, groove };
+
     /** Something cut into the plate (a black window, a groove, a switch tray):
-        the plate's bevel under it, the fill, an inner shadow from the top edge,
-        and a key-edge outline. `deep` is the LED meter's deeper window. */
+        the plate's bevel under it, the fill, and an inner shadow from the top edge. */
     inline void recess (juce::Graphics& g, juce::Rectangle<float> r, float radius, juce::Colour fill,
-                        const Theme& t, float s, bool deep = false, bool outline = true)
+                        const Theme& t, float s, CutStyle style = CutStyle::window)
     {
+        const bool deep    = style == CutStyle::meter;
+        const bool outline = style != CutStyle::groove;
         const float w = hairline (s);
-        g.setColour (juce::Colours::white.withAlpha (deep ? t.meterBevel : t.recessBevel));
+        g.setColour (juce::Colours::white.withAlpha (deep ? t.cut.meterBevel : t.cut.bevel));
         g.fillRoundedRectangle (r.translated (0.0f, w), radius);
         g.setColour (fill);
         g.fillRoundedRectangle (r, radius);
@@ -76,7 +81,7 @@ namespace Zanders::Draw
             clip.addRoundedRectangle (r, radius);
             g.reduceClipRegion (clip);
             const float depth = (deep ? 7.0f : 3.5f) * s;
-            const float alpha = (deep ? t.meterInner : t.recessInner) * 0.7f;
+            const float alpha = (deep ? t.cut.meterInner : t.cut.inner) * 0.7f;
             g.setGradientFill (juce::ColourGradient::vertical (juce::Colours::black.withAlpha (alpha), r.getY(),
                                                                juce::Colours::transparentBlack, r.getY() + depth));
             g.fillRect (r.withHeight (depth));
@@ -84,7 +89,7 @@ namespace Zanders::Draw
 
         if (outline)
         {
-            g.setColour (t.keyEdge);
+            g.setColour (t.key.edge);
             g.drawRoundedRectangle (r.reduced (w * 0.5f), radius, w);
         }
     }
@@ -96,11 +101,11 @@ namespace Zanders::Draw
     {
         const float w = hairline (s);
         const auto lens = juce::Rectangle (diameter, diameter).withCentre (centre);
-        g.setColour (t.bevelLight);
+        g.setColour (t.plate.bevel);
         g.fillEllipse (lens.expanded (w * 0.5f).translated (0.0f, w));
         g.setColour (juce::Colours::black.withAlpha (0.5f));
         g.fillEllipse (lens.expanded (w * 0.5f));
-        g.setColour (t.ledSocket);
+        g.setColour (t.led.socket);
         g.fillEllipse (lens);
 
         level = juce::jlimit (0.0f, 1.0f, level);
@@ -131,25 +136,25 @@ namespace Zanders::Draw
 
         juce::Path shape;
         shape.addRoundedRectangle (r, rad);
-        juce::DropShadow (juce::Colours::black.withAlpha (pressed ? t.keyDrop * 0.5f : t.keyDrop),
-                          juce::jmax (1, juce::roundToInt (t.keyDropBlur * s)),
+        juce::DropShadow (juce::Colours::black.withAlpha (pressed ? t.key.drop * 0.5f : t.key.drop),
+                          juce::jmax (1, juce::roundToInt (t.key.dropBlur * s)),
                           { 0, juce::roundToInt ((pressed ? 1.0f : 2.0f) * s) })
             .drawForPath (g, shape);
 
-        g.setColour (juce::Colours::white.withAlpha (t.keyPlateHighlight));
+        g.setColour (juce::Colours::white.withAlpha (t.key.plateHighlight));
         g.fillRoundedRectangle (r.translated (0.0f, w), rad);
 
-        g.setGradientFill (juce::ColourGradient::vertical (pressed ? t.keyBottom : t.keyTop, r.getY(),
-                                                           pressed ? t.keyTop : t.keyBottom, r.getBottom()));
+        g.setGradientFill (juce::ColourGradient::vertical (pressed ? t.key.bottom : t.key.top, r.getY(),
+                                                           pressed ? t.key.top : t.key.bottom, r.getBottom()));
         g.fillRoundedRectangle (r, rad);
 
         if (! pressed)
         {
-            g.setColour (juce::Colours::white.withAlpha (t.keyShine));
+            g.setColour (juce::Colours::white.withAlpha (t.key.shine));
             g.fillRect (r.reduced (rad, 0.0f).withY (r.getY() + w).withHeight (w));
         }
 
-        g.setColour (t.keyEdge);
+        g.setColour (t.key.edge);
         g.drawRoundedRectangle (r.reduced (w * 0.5f), rad, w);
     }
 
@@ -160,10 +165,10 @@ namespace Zanders::Draw
         {
             juce::Path shape;
             shape.addRectangle (r);
-            juce::DropShadow (t.ledAmber.withAlpha (0.8f), juce::jmax (1, juce::roundToInt (5.0f * s)), {})
+            juce::DropShadow (t.led.amber.withAlpha (0.8f), juce::jmax (1, juce::roundToInt (5.0f * s)), {})
                 .drawForPath (g, shape);
         }
-        g.setColour (on ? t.ledAmber : t.keyLampOff);
+        g.setColour (on ? t.led.amber : t.key.lampOff);
         g.fillRect (r);
     }
 
@@ -185,19 +190,19 @@ namespace Zanders::Draw
     {
         const float w = hairline (s);
         const auto head = juce::Rectangle (diameter, diameter).withCentre (centre);
-        g.setColour (t.bevelLight);
+        g.setColour (t.plate.bevel);
         g.fillEllipse (head.translated (0.0f, w));
 
         const juce::Point hot (centre.x - 0.2f * diameter, centre.y - 0.25f * diameter);
-        juce::ColourGradient body (t.screwHi, hot, t.screwLo, hot.translated (0.8f * diameter, 0.0f), true);
-        body.addColour (0.5, t.screwMid);
+        juce::ColourGradient body (t.screw.hi, hot, t.screw.lo, hot.translated (0.8f * diameter, 0.0f), true);
+        body.addColour (0.5, t.screw.mid);
         g.setGradientFill (body);
         g.fillEllipse (head);
 
         const float k = diameter / 10.0f;
         juce::Path slot;
         slot.addRectangle (-3.5f * k, -0.75f * k, 7.0f * k, 1.5f * k);
-        g.setColour (t.screwSlot);
+        g.setColour (t.screw.slot);
         g.fillPath (slot, juce::AffineTransform::rotation (angle).translated (centre));
     }
 
@@ -206,8 +211,8 @@ namespace Zanders::Draw
     inline void faceplate (juce::Graphics& g, juce::Rectangle<float> r, const Theme& t, float s)
     {
         const float radius = 6.0f * s;
-        juce::ColourGradient plate = juce::ColourGradient::vertical (t.plateTop, r.getY(), t.plateBottom, r.getBottom());
-        plate.addColour (0.55, t.plateMid);
+        juce::ColourGradient plate = juce::ColourGradient::vertical (t.plate.top, r.getY(), t.plate.bottom, r.getBottom());
+        plate.addColour (0.55, t.plate.mid);
         g.setGradientFill (plate);
         g.fillRoundedRectangle (r, radius);
 
@@ -217,9 +222,9 @@ namespace Zanders::Draw
             juce::Image tile (juce::Image::ARGB, 8, 2 * line, true);
             {
                 juce::Graphics tg (tile);
-                tg.setColour (t.brushLight);
+                tg.setColour (t.plate.brushLight);
                 tg.fillRect (0, 0, 8, line);
-                tg.setColour (t.brushDark);
+                tg.setColour (t.plate.brushDark);
                 tg.fillRect (0, line, 8, line);
             }
             g.setTiledImageFill (tile, 0, (int) r.getY(), 1.0f);
@@ -227,7 +232,7 @@ namespace Zanders::Draw
         }
 
         const float w = hairline (s);
-        g.setColour (t.plateEdge);
+        g.setColour (t.plate.edge);
         g.drawRoundedRectangle (r.reduced (w * 0.5f), radius, w);
 
         const float in = 12.0f * s;   // 7 px from the corner to a 10 px head
@@ -249,18 +254,18 @@ namespace Zanders::Draw
 
         juce::Path skirtShape;
         skirtShape.addEllipse (skirt);
-        juce::DropShadow (juce::Colours::black.withAlpha (t.knobDrop), juce::jmax (1, juce::roundToInt (t.knobDropBlur * k)),
+        juce::DropShadow (juce::Colours::black.withAlpha (t.knob.drop), juce::jmax (1, juce::roundToInt (t.knob.dropBlur * k)),
                           { 0, juce::roundToInt (7.0f * k) }).drawForPath (g, skirtShape);
-        juce::DropShadow (juce::Colours::black.withAlpha (t.knobDrop + 0.05f), juce::jmax (1, juce::roundToInt (3.0f * k)),
+        juce::DropShadow (juce::Colours::black.withAlpha (t.knob.drop + 0.05f), juce::jmax (1, juce::roundToInt (3.0f * k)),
                           { 0, juce::roundToInt (2.0f * k) }).drawForPath (g, skirtShape);
-        if (t.knobRing > 0.0f)
+        if (t.knob.ring > 0.0f)
         {
-            g.setColour (juce::Colours::white.withAlpha (t.knobRing));
+            g.setColour (juce::Colours::white.withAlpha (t.knob.ring));
             g.drawEllipse (skirt.expanded (0.5f * w), w);
         }
 
         // Knurling: ridges 3 degrees wide every 6.
-        g.setColour (t.knurlLo);
+        g.setColour (t.knob.knurlLo);
         g.fillEllipse (skirt);
         juce::Path ridges;
         for (int i = 0; i < 60; ++i)
@@ -268,7 +273,7 @@ namespace Zanders::Draw
             const float a = juce::degreesToRadians (6.0f * (float) i);
             ridges.addPieSegment (skirt, a, a + juce::degreesToRadians (3.0f), 0.0f);
         }
-        g.setColour (t.knurlHi);
+        g.setColour (t.knob.knurlHi);
         g.fillPath (ridges);
 
         // Lit from above.
@@ -289,7 +294,7 @@ namespace Zanders::Draw
             const float dark = 0.5f - 0.5f * std::cos (juce::MathConstants<float>::twoPi * 4.0f * f);
             juce::Path wedge;
             wedge.addPieSegment (cap, a0, a1 + 0.01f, 0.0f);
-            g.setColour (t.capSilverHi.interpolatedWith (t.capSilverLo, dark));
+            g.setColour (t.knob.capHi.interpolatedWith (t.knob.capLo, dark));
             g.fillPath (wedge);
         }
 
@@ -308,7 +313,7 @@ namespace Zanders::Draw
             g.fillRect (cap);
         }
 
-        g.setColour (t.capRim);
+        g.setColour (t.knob.capRim);
         g.drawEllipse (cap.reduced (w * 0.5f), w);
     }
 
@@ -320,7 +325,7 @@ namespace Zanders::Draw
         const float outer = capD * 0.5f - 5.0f * k;
         juce::Path pointer;
         pointer.addRoundedRectangle (-width * 0.5f, -outer, width, 26.0f * k, width * 0.5f);
-        g.setColour (t.knobPointer);
+        g.setColour (t.knob.pointer);
         g.fillPath (pointer, juce::AffineTransform::rotation (angle).translated (centre));
     }
 
@@ -333,7 +338,7 @@ namespace Zanders::Draw
             const float len = (i % 5 == 0 ? 8.0f : 5.0f) * k;
             juce::Path tick;
             tick.addRectangle (-0.75f * k, -76.0f * k, 1.5f * k, len);
-            g.setColour (t.ink);
+            g.setColour (t.ink.regular);
             g.fillPath (tick, juce::AffineTransform::rotation (a).translated (centre));
 
             if (numbers)
@@ -341,7 +346,7 @@ namespace Zanders::Draw
                 const juce::Point at (centre.x + 84.0f * k * std::sin (a), centre.y - 84.0f * k * std::cos (a));
                 g.setFont (Fonts::legend (10.0f * k, true));
                 engravedText (g, juce::String (i), juce::Rectangle (16.0f * k, 10.0f * k).withCentre (at),
-                              juce::Justification::centred, t.ink, t, s);
+                              juce::Justification::centred, t.ink.regular, t, s);
             }
         }
     }
@@ -368,7 +373,7 @@ namespace Zanders::Draw
                     draw (g, centre, skirtD, capD, t);
                     return;
                 }
-                const int pixels = (int) std::ceil (size * scale);
+                const auto pixels = (int) std::ceil (size * scale);
                 image = juce::Image (juce::Image::ARGB, pixels, pixels, true);
                 juce::Graphics ig (image);
                 ig.addTransform (juce::AffineTransform::scale (scale));
@@ -388,7 +393,7 @@ namespace Zanders::Draw
     class PlateCache
     {
     public:
-        void draw (juce::Graphics& g, juce::Rectangle<int> bounds, const Theme& t, float s)
+        void draw (const juce::Graphics& g, juce::Rectangle<int> bounds, const Theme& t, float s)
         {
             const float scale = juce::jmax (1.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
             if (image.isNull() || bounds != lastBounds || ! juce::exactlyEqual (scale, lastScale) || t.isDark != lastDark)
@@ -421,7 +426,7 @@ namespace Zanders::Draw
     {
         const float grooveH = 6.0f * s;
         const auto groove = r.withSizeKeepingCentre (r.getWidth(), grooveH);
-        recess (g, groove, grooveH * 0.5f, t.groove, t, s, false, false);
+        recess (g, groove, grooveH * 0.5f, t.cut.groove, t, s, CutStyle::groove);
 
         const float capW = 12.0f * s;
         const float capH = juce::jmin (20.0f * s, r.getHeight());
@@ -433,12 +438,12 @@ namespace Zanders::Draw
         juce::DropShadow (juce::Colours::black.withAlpha (0.45f), juce::jmax (1, juce::roundToInt (3.0f * s)),
                           { 0, juce::roundToInt (1.0f * s) }).drawForPath (g, shape);
 
-        juce::ColourGradient body (t.faderCapEdge, cap.getX(), 0.0f, t.faderCapEdge, cap.getRight(), 0.0f, false);
-        body.addColour (0.5, t.faderCapFace);
+        juce::ColourGradient body (t.fader.edge, cap.getX(), 0.0f, t.fader.edge, cap.getRight(), 0.0f, false);
+        body.addColour (0.5, t.fader.face);
         g.setGradientFill (body);
         g.fillPath (shape);
 
-        g.setColour (t.faderCapLine);
+        g.setColour (t.fader.line);
         g.fillRect (juce::Rectangle (1.5f * s, capH - 4.0f * s).withCentre (cap.getCentre()));
     }
 }

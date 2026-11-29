@@ -62,7 +62,7 @@ juce::ValueTree PresetManager::capture() const
     juce::ValueTree preset (presetTag);
     preset.setProperty ("version", formatVersion, nullptr);
 
-    for (auto* p : processor.getParameters())
+    for (const auto* p : processor.getParameters())
         if (const auto* withId = dynamic_cast<const juce::RangedAudioParameter*> (p); withId != nullptr && isSoundParameter (withId->getParameterID()))
         {
             juce::ValueTree value (parameterTag);

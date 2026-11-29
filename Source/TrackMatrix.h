@@ -305,7 +305,7 @@ private:
             const float radius = 2.0f * s;
 
             // A small black window, filled to the level in the effect's LED colour.
-            Zanders::Draw::recess (g, bar, radius, t.window, t, s);
+            Zanders::Draw::recess (g, bar, radius, t.cut.window, t, s);
             if (level > 0.0f)
             {
                 g.setColour (colour.withMultipliedAlpha (0.6f));
@@ -314,7 +314,7 @@ private:
             }
 
             g.setFont (Fonts::mono (8.0f * s));
-            g.setColour (level > 0.0f ? t.keyLegend : t.switchIdle);
+            g.setColour (level > 0.0f ? t.key.legend : t.cut.idle);
             g.drawText (level > 0.0f ? juce::String (juce::roundToInt (level * 100.0f)) + "%" : juce::String ("off"),
                         bar, juce::Justification::centred, false);
         }

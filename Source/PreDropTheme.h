@@ -18,26 +18,26 @@ namespace PreDrop
         inline const Zanders::Theme& t() { return Zanders::theme(); }
 
         // Engraved on the plate
-        inline juce::Colour textStrong() { return t().ink; }
-        inline juce::Colour textMid()    { return t().ink; }
-        inline juce::Colour textDim()    { return t().inkMuted; }
-        inline juce::Colour textDimmer() { return t().inkMuted; }
-        inline juce::Colour textFaint()  { return t().inkMuted; }
-        inline juce::Colour warning()    { return t().inkWarn; }
-        inline juce::Colour hairline()   { return t().grooveLine; }
+        inline juce::Colour textStrong() { return t().ink.regular; }
+        inline juce::Colour textMid()    { return t().ink.regular; }
+        inline juce::Colour textDim()    { return t().ink.muted; }
+        inline juce::Colour textDimmer() { return t().ink.muted; }
+        inline juce::Colour textFaint()  { return t().ink.muted; }
+        inline juce::Colour warning()    { return t().ink.warn; }
+        inline juce::Colour hairline()   { return t().plate.groove; }
 
         // The plate, for overlays
-        inline juce::Colour panelTop()    { return t().plateTop; }
-        inline juce::Colour panelBottom() { return t().plateBottom; }
+        inline juce::Colour panelTop()    { return t().plate.top; }
+        inline juce::Colour panelBottom() { return t().plate.bottom; }
 
         // Focus and selection
-        inline juce::Colour badge() { return t().ledAmber; }
+        inline juce::Colour badge() { return t().led.amber; }
 
         // One LED colour per effect, kept everywhere
-        inline juce::Colour hpf()    { return t().ledGreen; }
-        inline juce::Colour reverb() { return t().ledBlue; }
-        inline juce::Colour delay()  { return t().ledRed; }
-        inline juce::Colour riser()  { return t().ledAmber; }
+        inline juce::Colour hpf()    { return t().led.green; }
+        inline juce::Colour reverb() { return t().led.blue; }
+        inline juce::Colour delay()  { return t().led.red; }
+        inline juce::Colour riser()  { return t().led.amber; }
     }
 
     /** Legends (a condensed sans) and readouts (a mono); see Zanders::Fonts. */
