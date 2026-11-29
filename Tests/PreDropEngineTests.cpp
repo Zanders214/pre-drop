@@ -1352,6 +1352,76 @@ void testDownlifter()
     }
 }
 
+// ---- A host that stops calling through silence (after its tail) while Amount
+//      is turned down slowly, then calls again when signal returns. ----
+struct ReturnRender { float maxDiff = 0, maxStep = 0, rmsDiff = 0; };
+ReturnRender renderSlowReturn (const EffectSettings& settings, bool hostSkips, float endAmount, double fallSeconds)
+{
+    constexpr double sr = 48000.0;
+    constexpr int block = 512;
+    PreDropEngine engine;
+    engine.setEffectSettings (settings);
+    engine.setTransport ({ true, 120.0, 0.0, 0.0, 4.0 });
+    engine.prepare (sr, 2, block);
+    PinkNoise noise;
+    juce::AudioBuffer<float> buffer (2, block);
+    const int buildBlocks = (int) (4.0 * sr) / block;
+    const int fallBlocks  = (int) (fallSeconds * sr) / block;
+    const int holdBlocks  = (int) (1.0 * sr) / block;
+    const int tailBlocks  = (int) (4.0 * sr) / block;  // host keeps going this long into the silence
+    const int afterBlocks = (int) (3.0 * sr) / block;
+    ReturnRender r; double sum = 0; int count = 0; float prevOut = 0, prevIn = 0;
+    for (int b = 0; b < buildBlocks + fallBlocks + afterBlocks; ++b)
+    {
+        const bool after = b >= buildBlocks + fallBlocks;
+        float amount = (float) (b + 1) / (float) buildBlocks;
+        if (b >= buildBlocks)
+            amount = b >= buildBlocks + fallBlocks - holdBlocks ? endAmount : 1.0f + (endAmount - 1.0f) * (float) (b - buildBlocks + 1) / (float) (fallBlocks - holdBlocks);
+        engine.setAmount (std::min (amount, 1.0f));
+        for (int n = 0; n < block; ++n)
+        {
+            const auto i = (double) ((b - buildBlocks - fallBlocks) * block + n);
+            float x = b < buildBlocks ? noise.next() : 0.0f;
+            if (after) x = 0.3f * (float) std::sin (juce::MathConstants<double>::twoPi * 110.0 * i / sr);
+            buffer.setSample (0, n, x); buffer.setSample (1, n, x);
+        }
+        engine.setTransport ({ true, 120.0, b * block * 2.0 / sr, 0.0, 4.0 });
+        const auto in = buffer;
+        if (hostSkips && b >= buildBlocks + tailBlocks && ! after)
+            continue;
+        engine.process (buffer);
+        if (after)
+            for (int n = 0; n < block; ++n)
+            {
+                const float d = buffer.getSample (0, n) - in.getSample (0, n);
+                r.maxDiff = std::max (r.maxDiff, std::abs (d));
+                const float step = std::abs ((buffer.getSample (0, n) - prevOut) - (in.getSample (0, n) - prevIn));
+                r.maxStep = std::max (r.maxStep, step);
+                prevOut = buffer.getSample (0, n); prevIn = in.getSample (0, n);
+                sum += (double) d * d; ++count;
+            }
+    }
+    r.rmsDiff = (float) std::sqrt (sum / std::max (1, count));
+    return r;
+}
+void testHostSkipsSilence()
+{
+    std::printf ("Host skips the silence:\n");
+    for (bool on : { true, false })
+    {
+        EffectSettings s;
+        s.set (EffectSettings::Id::dropOn, on ? 1.0f : 0.0f);
+        const auto r = renderSlowReturn (s, true, 0.0f, 16.0);
+        check (r.maxDiff == 0.0f, std::string ("downlifter ") + (on ? "on" : "off")
+                   + ": a slow fall over silence the host skipped plays no downlifter and no burst (off by "
+                   + std::to_string (r.maxDiff) + ")");
+        const auto skip = renderSlowReturn (s, true, 0.05f, 16.0);
+        const auto ref  = renderSlowReturn (s, false, 0.05f, 16.0);
+        check (std::abs (skip.rmsDiff - ref.rmsDiff) < 0.1f * ref.rmsDiff && skip.maxDiff < 1.2f * ref.maxDiff,
+               "and at 5% it picks up as if it had run all along");
+    }
+}
+
 } // namespace
 
 int main()
@@ -1374,6 +1444,7 @@ int main()
     testEffectSettingsKeepTheLevel();
     testEffectSettingsSound();
     testDownlifter();
+    testHostSkipsSilence();
 
     std::printf ("\n%s\n", failures == 0 ? "ALL TESTS PASSED" : "SOME TESTS FAILED");
     return failures == 0 ? 0 : 1;

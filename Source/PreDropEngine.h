@@ -155,6 +155,7 @@ public:
         preDelay.line.setDelay (sm.preDelay.getCurrentValue());
 
         reset();
+        lastBlock = {};
     }
 
     void reset()
@@ -237,9 +238,21 @@ public:
             buffers.dry.copyFrom (ch, 0, buffer, ch, 0, numSamples);
 
         applySettings();
+
+        // A host that stopped calling us through a stretch of silence (Logic,
+        // Cubase, Studio One and others do, to save CPU) leaves everything as
+        // it was before: an Amount that has since been turned down slowly
+        // would read as a drop, and the old ramps and tails would burst in.
+        // Pick up where the host is instead, from silence.
+        const bool resumed = hostSkippedAhead (numSamples);
+        if (resumed)
+            reset();
+
         release.update (controls.amount, controls.depths, controls.settings, transport, sr, numSamples);
         riser.setDownlifting (release.isActive());
         setTargets();
+        if (resumed)
+            snapSmoothers();
         const Engaged on = engageEffects();
         const Block block { buffer.getArrayOfWritePointers(), channels, numSamples };
 
@@ -316,6 +329,34 @@ private:
         sm.trim       .setTargetValue (juce::Decibels::decibelsToGain (controls.outputTrimDb));
         sm.delayTime  .setTargetValue (delayTimeSamples());
         sm.preDelay   .setTargetValue (preDelaySamples());
+    }
+
+    // True when the host's transport is more than a beat further on than
+    // where the last block ended: the host skipped us in between.
+    bool hostSkippedAhead (int numSamples) noexcept
+    {
+        const auto& t = transport;
+        bool skipped = false;
+        if (lastBlock.valid && t.playing && t.bpm > 0.0 && lastBlock.bpm > 0.0)
+        {
+            const double expected = lastBlock.ppq + lastBlock.numSamples * lastBlock.bpm / (60.0 * sr);
+            skipped = t.ppq - expected > 1.0;
+        }
+        lastBlock = { t.playing, t.ppq, t.bpm, numSamples };
+        return skipped;
+    }
+
+    // Every ramp straight to where it is heading, as if it had run all along.
+    void snapSmoothers() noexcept
+    {
+        const auto snap = [] (auto& s) { s.setCurrentAndTargetValue (s.getTargetValue()); };
+        snap (sm.hpfCutoff);  snap (sm.riserCutoff); snap (sm.reverbWet); snap (sm.reverbSize);
+        snap (sm.delayWet);   snap (sm.delayFb);     snap (sm.riserLevel); snap (sm.mix);
+        snap (sm.trim);       snap (sm.extReverb);   snap (sm.extDelay);   snap (sm.delayTime);
+        snap (sm.preDelay);
+        sm.hpfBlend.setCurrentAndTargetValue (sm.hpfCutoff.getTargetValue() > MacroMapping::minHpfCutoffHz ? 1.0f : 0.0f);
+        delayLine.setDelay (sm.delayTime.getCurrentValue());
+        preDelay.line.setDelay (sm.preDelay.getCurrentValue());
     }
 
     // The settings that aren't swept by Amount: pushed to the filters only
@@ -683,6 +724,16 @@ private:
         bool riser  = false;
     };
     Idle idle;
+
+    // Where the host's transport was at the last block (playing, ppq, bpm).
+    struct LastBlock
+    {
+        bool   valid      = false;
+        double ppq        = 0.0;
+        double bpm        = 0.0;
+        int    numSamples = 0;
+    };
+    LastBlock lastBlock;
 
     RiserVoice    riser;
     HostTransport transport;
