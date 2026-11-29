@@ -18,45 +18,53 @@ namespace Zanders
     {
         const auto& t = theme();
 
-        setColour (juce::ResizableWindow::backgroundColourId, t.plateMid);
+        setColour (juce::ResizableWindow::backgroundColourId, t.plate.mid);
 
-        setColour (juce::PopupMenu::backgroundColourId, t.plateMid);
-        setColour (juce::PopupMenu::textColourId, t.ink);
-        setColour (juce::PopupMenu::headerTextColourId, t.inkMuted);
-        setColour (juce::PopupMenu::highlightedBackgroundColourId, t.keyTop);
-        setColour (juce::PopupMenu::highlightedTextColourId, t.keyLegend);
+        setColour (juce::PopupMenu::backgroundColourId, t.plate.mid);
+        setColour (juce::PopupMenu::textColourId, t.ink.regular);
+        setColour (juce::PopupMenu::headerTextColourId, t.ink.muted);
+        setColour (juce::PopupMenu::highlightedBackgroundColourId, t.key.top);
+        setColour (juce::PopupMenu::highlightedTextColourId, t.key.legend);
 
-        setColour (juce::TooltipWindow::backgroundColourId, t.window);
-        setColour (juce::TooltipWindow::textColourId, t.keyLegend);
-        setColour (juce::TooltipWindow::outlineColourId, t.keyEdge);
+        setColour (juce::TooltipWindow::backgroundColourId, t.cut.window);
+        setColour (juce::TooltipWindow::textColourId, t.key.legend);
+        setColour (juce::TooltipWindow::outlineColourId, t.key.edge);
 
-        setColour (juce::TextEditor::backgroundColourId, t.window);
-        setColour (juce::TextEditor::textColourId, t.keyLegend);
-        setColour (juce::TextEditor::highlightColourId, t.ledAmber.withAlpha (0.35f));
-        setColour (juce::TextEditor::highlightedTextColourId, t.keyLegend);
-        setColour (juce::TextEditor::outlineColourId, t.keyEdge);
-        setColour (juce::TextEditor::focusedOutlineColourId, t.ledAmber);
-        setColour (juce::CaretComponent::caretColourId, t.keyLegend);
+        setColour (juce::TextEditor::backgroundColourId, t.cut.window);
+        setColour (juce::TextEditor::textColourId, t.key.legend);
+        setColour (juce::TextEditor::highlightColourId, t.led.amber.withAlpha (0.35f));
+        setColour (juce::TextEditor::highlightedTextColourId, t.key.legend);
+        setColour (juce::TextEditor::outlineColourId, t.key.edge);
+        setColour (juce::TextEditor::focusedOutlineColourId, t.led.amber);
+        setColour (juce::CaretComponent::caretColourId, t.key.legend);
 
-        setColour (juce::Label::textColourId, t.ink);
-        setColour (juce::Label::textWhenEditingColourId, t.keyLegend);
-        setColour (juce::Label::backgroundWhenEditingColourId, t.window);
-        setColour (juce::Label::outlineWhenEditingColourId, t.ledAmber);
+        setColour (juce::Label::textColourId, t.ink.regular);
+        setColour (juce::Label::textWhenEditingColourId, t.key.legend);
+        setColour (juce::Label::backgroundWhenEditingColourId, t.cut.window);
+        setColour (juce::Label::outlineWhenEditingColourId, t.led.amber);
 
-        setColour (juce::TextButton::buttonColourId, t.keyBottom);
-        setColour (juce::TextButton::textColourOffId, t.keyLegend);
-        setColour (juce::TextButton::textColourOnId, t.keyLegend);
+        setColour (juce::TextButton::buttonColourId, t.key.bottom);
+        setColour (juce::TextButton::textColourOffId, t.key.legend);
+        setColour (juce::TextButton::textColourOnId, t.key.legend);
 
-        setColour (juce::AlertWindow::backgroundColourId, t.plateMid);
-        setColour (juce::AlertWindow::textColourId, t.ink);
-        setColour (juce::AlertWindow::outlineColourId, t.plateEdge);
+        setColour (juce::AlertWindow::backgroundColourId, t.plate.mid);
+        setColour (juce::AlertWindow::textColourId, t.ink.regular);
+        setColour (juce::AlertWindow::outlineColourId, t.plate.edge);
 
-        setColour (juce::ScrollBar::thumbColourId, t.inkMuted);
+        setColour (juce::ScrollBar::thumbColourId, t.ink.muted);
     }
 
-    juce::Font LookAndFeel::keyFont (const juce::Button&, float heightPx) const
+    juce::Font LookAndFeel::keyLegendFont (bool compact, float scale)
     {
-        return Fonts::legend (heightPx * 11.0f / 18.0f, true, 0.14f);
+        return compact ? Fonts::legend (9.5f * scale, true, 0.06f)
+                       : Fonts::legend (11.0f * scale, true, 0.14f);   // legend-key
+    }
+
+    juce::String LookAndFeel::fitKeyLabel (const juce::String& label, bool compact, float widthPx, float scale)
+    {
+        if (widthPx <= 0.0f)
+            return label;   // not laid out yet
+        return Fonts::fitted (keyLegendFont (compact, scale), label, widthPx - keyChrome (compact, scale));
     }
 
     void LookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& button, const juce::Colour&,
@@ -82,11 +90,16 @@ namespace Zanders
         const float k    = area.getHeight() / 18.0f;   // the key's own scale
         const auto  lamp = getLamp (button);
 
-        const auto font = keyFont (button, area.getHeight());
-        const auto text = button.getButtonText();
-        const float tw  = Fonts::width (font, text);
+        const bool  compact = isCompactKey (button);
+        const auto  font = keyLegendFont (compact, keyScale (compact, area.getHeight()));
+        const auto  text = button.getButtonText();
+        const float tw   = Fonts::width (font, text);
 
-        const float lampW = lamp == Lamp::toggle ? 8.0f * k : (lamp == Lamp::status ? 5.0f * k : 0.0f);
+        float lampW = 0.0f;
+        if (lamp == Lamp::toggle)
+            lampW = 8.0f * k;
+        else if (lamp == Lamp::status)
+            lampW = 5.0f * k;
         const float gap   = lamp == Lamp::none ? 0.0f : 6.0f * k;
         const float left  = area.getCentreX() - (lampW + gap + tw) * 0.5f;
         const float cy    = area.getCentreY();
@@ -94,10 +107,10 @@ namespace Zanders
         if (lamp == Lamp::toggle)
             Draw::keyLamp (g, { left, cy - 1.5f * k, lampW, 3.0f * k }, button.getToggleState(), t, s);
         else if (lamp == Lamp::status)
-            Draw::statusLamp (g, { left + lampW * 0.5f, cy }, lampW, t.ledStatus, s);
+            Draw::statusLamp (g, { left + lampW * 0.5f, cy }, lampW, t.led.status, s);
 
         auto colour = button.isColourSpecified (juce::TextButton::textColourOffId)
-                          ? button.findColour (juce::TextButton::textColourOffId) : t.keyLegend;
+                          ? button.findColour (juce::TextButton::textColourOffId) : t.key.legend;
         if (! button.isEnabled())
             colour = colour.withMultipliedAlpha (0.45f);
 
@@ -126,10 +139,35 @@ namespace Zanders
     void LookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height, float position,
                                         float startAngle, float endAngle, juce::Slider& slider)
     {
-        const auto bounds = juce::Rectangle (x, y, width, height).toFloat();
-        const float size  = juce::jmin (bounds.getWidth(), bounds.getHeight());
-        const float angle = startAngle + (endAngle - startAngle) * juce::jlimit (0.0f, 1.0f, position);
-        drawKnob (g, bounds.getCentre(), size, angle, hasDial (slider));
+        const auto  bounds = juce::Rectangle (x, y, width, height).toFloat();
+        const float size   = juce::jmin (bounds.getWidth(), bounds.getHeight());
+        const float amount = juce::jlimit (0.0f, 1.0f, position);
+        const bool  dial   = hasDial (slider);
+        drawKnob (g, bounds.getCentre(), size, startAngle + (endAngle - startAngle) * amount, dial);
+        if (dial && slider.getName().isNotEmpty())
+            drawDialReadout (g, bounds.getCentre(), size, slider.getName().toUpperCase(), amount);
+    }
+
+    void LookAndFeel::drawDialReadout (juce::Graphics& g, juce::Point<float> centre, float size,
+                                       const juce::String& name, float position) const
+    {
+        const auto& t = theme();
+        const float k = size / 172.0f;
+        const auto nameFont  = Fonts::legend (11.0f * k, true, 0.22f);
+        const auto valueFont = Fonts::readout (10.0f * k);
+        const auto value     = juce::String (juce::roundToInt (position * 100.0f)) + "%";
+        const float gap      = 6.0f * k;
+        const float nameW    = Fonts::width (nameFont, name);
+        const float valueW   = Fonts::width (valueFont, value);
+        const float left     = centre.x - (nameW + gap + valueW) * 0.5f;
+        const float top      = centre.y - size * 0.5f + 154.0f * k;
+
+        g.setFont (nameFont);
+        Draw::engravedText (g, name, { left, top, nameW + 2.0f * k, 14.0f * k },
+                            juce::Justification::centredLeft, t.ink.regular, t, uiScale);
+        g.setFont (valueFont);
+        Draw::engravedText (g, value, { left + nameW + gap, top, valueW + 2.0f * k, 14.0f * k },
+                            juce::Justification::centredLeft, t.ink.muted, t, uiScale);
     }
 
     void LookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int width, int height, float sliderPos,
@@ -141,9 +179,9 @@ namespace Zanders
     void LookAndFeel::drawPopupMenuBackground (juce::Graphics& g, int width, int height)
     {
         const auto& t = theme();
-        g.setGradientFill (juce::ColourGradient::vertical (t.plateTop, 0.0f, t.plateBottom, (float) height));
+        g.setGradientFill (juce::ColourGradient::vertical (t.plate.top, 0.0f, t.plate.bottom, (float) height));
         g.fillAll();
-        g.setColour (t.plateEdge);
+        g.setColour (t.plate.edge);
         g.drawRect (0, 0, width, height);
     }
 
@@ -173,14 +211,14 @@ namespace Zanders
     {
         const auto& t = theme();
         const auto r = juce::Rectangle (width, height).toFloat();
-        g.setColour (t.window);
+        g.setColour (t.cut.window);
         g.fillRoundedRectangle (r, 2.0f);
-        g.setColour (t.keyEdge);
+        g.setColour (t.key.edge);
         g.drawRoundedRectangle (r.reduced (0.5f), 2.0f, 1.0f);
 
         juce::AttributedString s;
         s.setJustification (juce::Justification::centredLeft);
-        s.append (text, Fonts::legend (14.0f, false, 0.02f), t.keyLegend);
+        s.append (text, Fonts::legend (14.0f, false, 0.02f), t.key.legend);
         juce::TextLayout layout;
         layout.createLayoutWithBalancedLineLengths (s, (float) width - 16.0f);
         layout.draw (g, r.reduced (8.0f, 5.0f));
@@ -189,7 +227,7 @@ namespace Zanders
     void LookAndFeel::fillTextEditorBackground (juce::Graphics& g, int width, int height, juce::TextEditor& editor)
     {
         Draw::recess (g, juce::Rectangle (width, height).toFloat().withTrimmedBottom (1.0f), 2.0f * uiScale,
-                      editor.findColour (juce::TextEditor::backgroundColourId), theme(), uiScale, false, false);
+                      editor.findColour (juce::TextEditor::backgroundColourId), theme(), uiScale, Draw::CutStyle::groove);
     }
 
     void LookAndFeel::drawTextEditorOutline (juce::Graphics& g, int width, int height, juce::TextEditor& editor)
@@ -206,12 +244,13 @@ namespace Zanders
     void LookAndFeel::drawCornerResizer (juce::Graphics& g, int w, int h, bool, bool)
     {
         const auto& t = theme();
-        const float size = (float) juce::jmin (w, h);
-        for (float i = 0.3f; i < 1.0f; i += 0.3f)
+        const auto size = (float) juce::jmin (w, h);
+        for (int step = 1; step <= 3; ++step)
         {
-            g.setColour (t.grooveLine);
+            const float i = 0.3f * (float) step;
+            g.setColour (t.plate.groove);
             g.drawLine ((float) w - size * i, (float) h, (float) w, (float) h - size * i, 1.0f);
-            g.setColour (t.bevelLight);
+            g.setColour (t.plate.bevel);
             g.drawLine ((float) w - size * i + 1.0f, (float) h, (float) w, (float) h - size * i + 1.0f, 1.0f);
         }
     }

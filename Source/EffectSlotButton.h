@@ -27,7 +27,7 @@ public:
     EffectSlotButton (PreDropAudioProcessor& p, Slot s, juce::LookAndFeel& pills) : plugins (p.getEffectPlugins()), slot (s)
     {
         setLookAndFeel (&pills);
-        PreDropLookAndFeel::setCompactPill (*this);
+        PreDropLookAndFeel::setCompactKey (*this);
         setPaintingIsUnclipped (true);   // the lit pill's glow reaches past it
         onClick = [this]
         {
@@ -65,7 +65,7 @@ public:
         fitLabel();
         setToggleState (name.isNotEmpty(), juce::dontSendNotification);
         if (missing.isNotEmpty() || leaks)
-            setColour (juce::TextButton::textColourOffId, Zanders::theme().ledAmber);   // amber on the black key
+            setColour (juce::TextButton::textColourOffId, Zanders::theme().led.amber);   // amber on the black key
         else
             removeColour (juce::TextButton::textColourOffId);
 
@@ -154,8 +154,8 @@ private:
     // Shortens the label (with an ellipsis) until it fits the pill.
     void fitLabel()
     {
-        const float scale = PreDropLookAndFeel::pillScale (true, (float) getHeight());
-        setButtonText (PreDropLookAndFeel::fitPillLabel (shownLabel, true, (float) getWidth(), scale));
+        const float scale = PreDropLookAndFeel::keyScale (true, (float) getHeight());
+        setButtonText (PreDropLookAndFeel::fitKeyLabel (shownLabel, true, (float) getWidth(), scale));
     }
 
     void showMenu()

@@ -35,16 +35,16 @@ namespace Zanders
             const auto& t = theme();
             const float s = (float) getWidth() / 41.0f;
             const auto tray = getLocalBounds().toFloat().withTrimmedBottom (juce::jmax (1.0f, s));
-            Draw::recess (g, tray, 2.0f * s, t.window, t, s);
+            Draw::recess (g, tray, 2.0f * s, t.cut.window, t, s);
 
-            const int selected = (int) ThemeManager::get().getMode();
+            const auto selected = (int) ThemeManager::get().getMode();
             for (int i = 0; i < 3; ++i)
             {
                 const auto seg = segment (i, tray, s);
                 const bool on = i == selected;
                 if (on)
                 {
-                    g.setGradientFill (juce::ColourGradient::vertical (t.keyTop, seg.getY(), t.keyBottom, seg.getBottom()));
+                    g.setGradientFill (juce::ColourGradient::vertical (t.key.top, seg.getY(), t.key.bottom, seg.getBottom()));
                     g.fillRoundedRectangle (seg, 1.5f * s);
                     g.setColour (juce::Colours::white.withAlpha (0.14f));
                     g.fillRect (seg.reduced (1.5f * s, 0.0f).withHeight (juce::jmax (1.0f, 0.75f * s)));
@@ -52,9 +52,9 @@ namespace Zanders
 
                 juce::Path icon = iconFor (i, seg.getCentre(), 9.0f * s);
                 if (on)
-                    juce::DropShadow (t.ledAmber.withAlpha (0.7f), juce::jmax (1, juce::roundToInt (2.0f * s)), {})
+                    juce::DropShadow (t.led.amber.withAlpha (0.7f), juce::jmax (1, juce::roundToInt (2.0f * s)), {})
                         .drawForPath (g, icon);
-                g.setColour (on ? t.ledAmber : t.switchIdle);
+                g.setColour (on ? t.led.amber : t.cut.idle);
                 g.fillPath (icon);
             }
         }

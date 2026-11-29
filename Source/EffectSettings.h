@@ -34,9 +34,9 @@ struct EffectSettings
         hpfSlope, hpfResonance,
         riserStart, riserEnd, riserResonance,
         dropOn, dropLength, dropLevel, dropEnd, dropReverb, dropDelay,
-        count
+        numIds
     };
-    static constexpr size_t count = static_cast<size_t> (Id::count);
+    static constexpr size_t count = static_cast<size_t> (Id::numIds);
 
     enum class Kind { percent, milliseconds, hertz, toggle, note, slope, bars };
 

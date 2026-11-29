@@ -119,7 +119,7 @@ public:
         // A green LED when linked to a main, amber when not, then the status.
         auto titleRow = area.removeFromTop (13.0f * s);
         Zanders::Draw::led (g, { titleRow.getX() + 3.0f * s, titleRow.getCentreY() }, 6.0f * s,
-                            linked ? t.ledGreen : t.ledAmber, 1.0f, t, s);
+                            linked ? t.led.green : t.led.amber, 1.0f, t, s);
         g.setFont (Fonts::sans (11.0f * s, true, 0.12f));
         g.setColour (linked ? Palette::textStrong() : Palette::warning());
         g.drawText (title, titleRow.withTrimmedLeft (12.0f * s), juce::Justification::centredLeft, false);

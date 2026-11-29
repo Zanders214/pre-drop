@@ -40,7 +40,7 @@ public:
         for (auto* b : { &backButton, &syncPill, &pingPongPill, &slopePill, &dropPill })
         {
             b->setLookAndFeel (&pills);
-            PreDropLookAndFeel::setCompactPill (*b);
+            PreDropLookAndFeel::setCompactKey (*b);
             b->setPaintingIsUnclipped (true);
         }
         backButton.setButtonText ("BACK");
@@ -197,7 +197,7 @@ public:
         // The title, right-aligned, after a lit LED in the effect's colour.
         const auto titleFont = Fonts::sans (11.0f * s, true, 0.16f);
         g.setFont (titleFont);
-        Zanders::Draw::engravedText (g, title(), titleArea.toFloat(), juce::Justification::centredRight, t.ink, t, s);
+        Zanders::Draw::engravedText (g, title(), titleArea.toFloat(), juce::Justification::centredRight, t.ink.regular, t, s);
         const float titleW = Zanders::Fonts::width (titleFont, title());
         Zanders::Draw::led (g, { (float) titleArea.getRight() - titleW - 8.0f * s, (float) titleArea.getCentreY() },
                             6.0f * s, accent(), 1.0f, t, s);

@@ -43,15 +43,15 @@ public:
         // --- label row ------------------------------------------------------
         const auto labelRow = b.removeFromTop (14.0f * s);
         g.setFont (Fonts::sans (11.0f * s, true, 0.16f));   // legend-section
-        Zanders::Draw::engravedText (g, "BUILD-UP", labelRow, juce::Justification::centredLeft, t.ink, t, s);
+        Zanders::Draw::engravedText (g, "BUILD-UP", labelRow, juce::Justification::centredLeft, t.ink.regular, t, s);
         g.setFont (Fonts::mono (10.0f * s));                // readout
         Zanders::Draw::engravedText (g, "TENSION " + Format::percent (PreDropVisualModel::energyAt (a)),
-                                     labelRow, juce::Justification::centredRight, t.inkMuted, t, s);
+                                     labelRow, juce::Justification::centredRight, t.ink.muted, t, s);
 
         // --- the meter window -------------------------------------------------
         b.removeFromTop (6.0f * s);
         const auto window = b.removeFromTop (76.0f * s);
-        Zanders::Draw::recess (g, window, 4.0f * s, t.meterWindow, t, s, true);
+        Zanders::Draw::recess (g, window, 4.0f * s, t.cut.meterWindow, t, s, Zanders::Draw::CutStyle::meter);
 
         // 30 columns of LED segments, as tall as the curve at their position,
         // lit up to the current Amount; the unlit ones still show the scale.
@@ -70,9 +70,9 @@ public:
             const bool  lit    = x <= a + 1.0e-6f;
 
             juce::Colour colour;
-            if (x < 0.6f)       colour = lit ? t.meterLow  : t.meterLowOff;
-            else if (x < 0.85f) colour = lit ? t.meterMid  : t.meterMidOff;
-            else                colour = lit ? t.meterHigh : t.meterHighOff;
+            if (x < 0.6f)       colour = lit ? t.meter.low  : t.meter.lowOff;
+            else if (x < 0.85f) colour = lit ? t.meter.mid  : t.meter.midOff;
+            else                colour = lit ? t.meter.high : t.meter.highOff;
 
             const int segments = juce::jmax (1, (int) std::floor ((height + segStep - segH) / segStep));
             juce::RectangleList<float> column;
@@ -103,7 +103,7 @@ public:
             if (k == 0) { just = juce::Justification::centredLeft;  lx = axisRow.getX(); }
             if (k == 4) { just = juce::Justification::centredRight; lx = axisRow.getRight() - labelW; }
             Zanders::Draw::engravedText (g, labels[(size_t) k], juce::Rectangle (lx, axisRow.getY(), labelW, axisRow.getHeight()),
-                                         just, t.inkMuted, t, s);
+                                         just, t.ink.muted, t, s);
         }
     }
 

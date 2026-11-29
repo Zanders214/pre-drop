@@ -100,7 +100,7 @@ public:
         const auto bounds = getLocalBounds().toFloat().withTrimmedBottom (juce::jmax (1.0f, s));
 
         // A small black window, like a counter's display.
-        Zanders::Draw::recess (g, bounds, 2.0f * s, t.window, t, s);
+        Zanders::Draw::recess (g, bounds, 2.0f * s, t.cut.window, t, s);
         if (isMouseButtonDown() || isMouseOver())
         {
             g.setColour (juce::Colours::white.withAlpha (isMouseButtonDown() ? 0.08f : 0.05f));
@@ -120,11 +120,11 @@ public:
         const float x         = bounds.getCentreX() - (numberW + gap + unitW) * 0.5f;
 
         g.setFont (numberFont);
-        g.setColour (t.ledAmber);
+        g.setColour (t.led.amber);
         g.drawText (number, juce::Rectangle (x, bounds.getY(), numberW + 2.0f * s, bounds.getHeight()),
                     juce::Justification::centredLeft, false);
         g.setFont (unitFont);
-        g.setColour (t.switchIdle);
+        g.setColour (t.cut.idle);
         g.drawText (unit, juce::Rectangle (x + numberW + gap, bounds.getY(), unitW + 2.0f * s, bounds.getHeight()),
                     juce::Justification::centredLeft, false);
     }
@@ -307,12 +307,12 @@ public:
         const auto& th = Zanders::theme();
         const auto area = getLocalBounds().toFloat();
         // The sample shows in a black window, like a scope.
-        Zanders::Draw::recess (g, area, 3.0f * s, th.window, th, s);
+        Zanders::Draw::recess (g, area, 3.0f * s, th.cut.window, th, s);
 
         if (! hasSample())
         {
             g.setFont (Fonts::sans (10.0f * s, false, 0.02f));
-            g.setColour (th.switchIdle);
+            g.setColour (th.cut.idle);
             g.drawFittedText ("The built-in noise riser rises with the build-up.\nLoad a sample, or drop one on PreDrop, to set its timing.",
                               area.reduced (10.0f * s, 4.0f * s).toNearestInt(), juce::Justification::centred, 3);
             return;
@@ -331,10 +331,10 @@ public:
             const float end = xOfBars (loopBars());
             if (end < area.getRight())
             {
-                g.setColour (th.window.withAlpha (0.6f));
+                g.setColour (th.cut.window.withAlpha (0.6f));
                 g.fillRect (juce::Rectangle (end, wave.getY(), area.getRight() - end, wave.getHeight()));
             }
-            g.setColour (th.ledAmber.withAlpha (0.9f));
+            g.setColour (th.led.amber.withAlpha (0.9f));
             g.fillRect (juce::Rectangle (end - juce::jmax (1.0f, s), area.getY(), juce::jmax (1.0f, s) * 1.5f, area.getHeight()));
             g.fillRoundedRectangle (juce::Rectangle (end - 6.0f * s, ruler.getY() + 1.0f * s, 6.0f * s, 9.0f * s), 1.5f * s);
         }
@@ -413,7 +413,7 @@ private:
                 continue;
             g.setColour (juce::Colours::white.withAlpha (0.16f));
             g.fillRect (juce::Rectangle (x, ruler.getY() + 2.0f * s, juce::jmax (1.0f, 0.75f * s), wave.getBottom() - ruler.getY() - 2.0f * s));
-            g.setColour (Zanders::theme().switchIdle);
+            g.setColour (Zanders::theme().cut.idle);
             g.drawText (juce::String (bar + 1), juce::Rectangle (x + 3.0f * s, ruler.getY(), barPx * (float) every, ruler.getHeight()),
                         juce::Justification::centredLeft, false);
         }
@@ -433,7 +433,7 @@ private:
         const double columnsPerBar = shown.timing.barSeconds() / shown.lengthSeconds * columns;
         const double barsPerPixel  = spanBars() / wave.getWidth();
 
-        g.setColour (Zanders::theme().ledAmber.withAlpha (0.8f));
+        g.setColour (Zanders::theme().led.amber.withAlpha (0.8f));
         const int pixels = juce::roundToInt (wave.getWidth());
         for (int x = 0; x < pixels; ++x)
         {
@@ -487,7 +487,7 @@ public:
         for (auto* b : { &backButton, &sourcePill, &meterPill, &matchPill, &pitchPill })
         {
             b->setLookAndFeel (&pills);
-            PreDropLookAndFeel::setCompactPill (*b);
+            PreDropLookAndFeel::setCompactKey (*b);
             b->setPaintingIsUnclipped (true);   // the lit pill's glow
             addAndMakeVisible (*b);
         }
@@ -757,8 +757,8 @@ private:
         const auto label = shown.name.isEmpty() ? juce::String ("NOISE")
                                                : juce::File::createFileWithoutCheckingPath (shown.name).getFileNameWithoutExtension().toUpperCase();
         sourcePill.setToggleState (shown.name.isNotEmpty(), juce::dontSendNotification);
-        sourcePill.setButtonText (PreDropLookAndFeel::fitPillLabel (label, true, (float) sourcePill.getWidth(),
-                                                                    PreDropLookAndFeel::pillScale (true, (float) sourcePill.getHeight())));
+        sourcePill.setButtonText (PreDropLookAndFeel::fitKeyLabel (label, true, (float) sourcePill.getWidth(),
+                                                                    PreDropLookAndFeel::keyScale (true, (float) sourcePill.getHeight())));
         sourcePill.setTooltip (shown.name.isEmpty() ? "Built-in noise riser. Click to load a sample." : "Riser sample: " + shown.name + ". Click to change it.");
     }
 

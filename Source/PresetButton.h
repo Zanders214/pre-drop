@@ -32,7 +32,7 @@ public:
         for (auto* b : { &saveButton, &cancelButton })
         {
             b->setLookAndFeel (&pills);
-            PreDropLookAndFeel::setCompactPill (*b);
+            PreDropLookAndFeel::setCompactKey (*b);
             addAndMakeVisible (*b);
         }
         cancelButton.setButtonText ("CANCEL");
@@ -72,15 +72,15 @@ public:
         shape.addRoundedRectangle (r, 4.0f * s);
         juce::DropShadow (juce::Colours::black.withAlpha (0.5f), juce::roundToInt (12.0f * s), { 0, juce::roundToInt (4.0f * s) })
             .drawForPath (g, shape);
-        auto plate = juce::ColourGradient::vertical (t.plateTop, r.getY(), t.plateBottom, r.getBottom());
-        plate.addColour (0.55, t.plateMid);
+        auto plate = juce::ColourGradient::vertical (t.plate.top, r.getY(), t.plate.bottom, r.getBottom());
+        plate.addColour (0.55, t.plate.mid);
         g.setGradientFill (plate);
         g.fillPath (shape);
-        g.setColour (t.plateEdge);
+        g.setColour (t.plate.edge);
         g.strokePath (shape, juce::PathStrokeType (juce::jmax (1.0f, s)));
 
         g.setFont (Fonts::sans (11.0f * s, true, 0.16f));
-        Zanders::Draw::engravedText (g, "SAVE PRESET", titleArea.toFloat(), juce::Justification::centredLeft, t.ink, t, s);
+        Zanders::Draw::engravedText (g, "SAVE PRESET", titleArea.toFloat(), juce::Justification::centredLeft, t.ink.regular, t, s);
     }
 
     void resized() override
@@ -148,7 +148,7 @@ public:
     PresetButton (PreDropAudioProcessor& p, juce::LookAndFeel& pills) : presets (p.getPresets())
     {
         setLookAndFeel (&pills);
-        PreDropLookAndFeel::setCompactPill (*this);
+        PreDropLookAndFeel::setCompactKey (*this);
         setPaintingIsUnclipped (true);
         setComponentID ("presets");
         setTooltip ("Presets: save the sound (effects, their settings, Mix, Output and the riser), "
@@ -164,10 +164,10 @@ public:
     void paintButton (juce::Graphics& g, bool highlighted, bool down) override
     {
         const auto& t = Zanders::theme();
-        const float h = (float) getHeight();
+        const auto h = (float) getHeight();
         const float k = h / 16.0f;
         const auto r = getLocalBounds().toFloat().withTrimmedBottom (juce::jmax (1.0f, k));
-        Zanders::Draw::recess (g, r, 2.0f * k, t.window, t, k);
+        Zanders::Draw::recess (g, r, 2.0f * k, t.cut.window, t, k);
         if (highlighted || down)
         {
             g.setColour (juce::Colours::white.withAlpha (down ? 0.08f : 0.05f));
@@ -175,7 +175,7 @@ public:
         }
 
         g.setFont (windowFont (h));
-        g.setColour (t.keyLegend);
+        g.setColour (t.key.legend);
         g.drawText (getButtonText(), r.withTrimmedLeft (textLeft * k).withTrimmedRight (textRight * k),
                     juce::Justification::centredLeft, false);
 

@@ -105,9 +105,9 @@ public:
 
             g.setFont (nameFont);
             Zanders::Draw::engravedText (g, chip.abbrev, text.withHeight (12.0f * s), juce::Justification::centredLeft,
-                                         t.ink, t, s);
+                                         t.ink.regular, t, s);
             g.setFont (valueFont);
-            g.setColour (t.inkMuted);
+            g.setColour (t.ink.muted);
             g.drawText (chip.value, text.withTrimmedTop (13.0f * s), juce::Justification::centredLeft, false);
         }
     }
