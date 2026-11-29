@@ -133,10 +133,15 @@ namespace Zanders
     {
         inline juce::Font legend (float height, bool bold = true, float letterSpacingEm = 0.0f)
         {
+            // The first condensed face the computer has (macOS ships Arial
+            // Narrow, Windows Bahnschrift, Linux often Liberation Sans Narrow
+            // or DejaVu Sans Condensed). Layouts assume a condensed face, so
+            // without one the default sans is narrowed to about the same width.
             static const juce::String family = []
             {
                 const auto names = juce::Font::findAllTypefaceNames();
-                for (const auto* name : { "Barlow Condensed", "Arial Narrow" })
+                for (const auto* name : { "Barlow Condensed", "Arial Narrow", "Liberation Sans Narrow", "Roboto Condensed",
+                                          "DejaVu Sans Condensed", "Bahnschrift SemiCondensed" })
                     if (names.contains (name))
                         return juce::String (name);
                 return juce::String();
@@ -145,6 +150,8 @@ namespace Zanders
             auto options = juce::FontOptions().withHeight (height);
             if (family.isNotEmpty())
                 options = options.withName (family);
+            else
+                options = options.withHorizontalScale (0.72f);
             if (bold)
                 options = options.withStyle ("Bold");
 
