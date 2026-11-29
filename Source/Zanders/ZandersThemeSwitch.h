@@ -152,11 +152,16 @@ namespace Zanders
             `via` (or, with `through` false, avoids it). */
         static float arcEnd (float from, float to, float via, bool through)
         {
+            const float clockwise = wrapAngle (to - from);
+            const bool  viaOnClockwise = wrapAngle (via - from) < clockwise;
+            return from + (viaOnClockwise == through ? clockwise : clockwise - juce::MathConstants<float>::twoPi);
+        }
+
+        /** `a` brought into 0 to 2 pi. */
+        static float wrapAngle (float a)
+        {
             constexpr float twoPi = juce::MathConstants<float>::twoPi;
-            const auto wrap = [] (float a) { return a - twoPi * std::floor (a / twoPi); };
-            const float clockwise = wrap (to - from);
-            const bool  viaOnClockwise = wrap (via - from) < clockwise;
-            return from + (viaOnClockwise == through ? clockwise : clockwise - twoPi);
+            return a - twoPi * std::floor (a / twoPi);
         }
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ThemeSwitch)
