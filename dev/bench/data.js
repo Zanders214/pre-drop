@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795979455298,
+  "lastUpdate": 1795982753105,
   "repoUrl": "https://github.com/Zanders214/pre-drop",
   "entries": {
     "ZandersPreDrop DSP": [
@@ -713,6 +713,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "DSP load @48k/512",
             "value": 0.51,
+            "unit": "%"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "152227414+Zanders214@users.noreply.github.com",
+            "name": "Dennis Zanders",
+            "username": "Zanders214"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f184a171e85106646c3df9851b58c46b031a6d46",
+          "message": "Merge pull request #25 from Zanders214/claude/zanders-rack-look\n\nClear SonarCloud's 27 open issues",
+          "timestamp": "2026-11-29T21:04:59+01:00",
+          "tree_id": "557c9944d88a2ed736289cfdcdc35dc5ec3218e2",
+          "url": "https://github.com/Zanders214/pre-drop/commit/f184a171e85106646c3df9851b58c46b031a6d46"
+        },
+        "date": 1795982752264,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "processBlock",
+            "value": 45537.109,
+            "unit": "ns/block"
+          },
+          {
+            "name": "DSP load @48k/512",
+            "value": 0.427,
             "unit": "%"
           }
         ]
