@@ -13,14 +13,17 @@
 #include "EffectView.h"
 #include "PresetButton.h"
 #include "TrackPanel.h"
+#include "Zanders/ZandersThemeSwitch.h"
 
 /**
-    PreDropAudioProcessorEditor — "Direction D — Neon Clean".
+    PreDropAudioProcessorEditor, in the Zanders Plugins Designs rack look.
 
-    A dark panel driven by one Amount macro: a multicolour progress-ring knob with
-    a centred readout, four effect status chips, a live build-up energy histogram
-    (itself a second handle on Amount), and Mix / Output sliders. Everything is
-    drawn natively (no WebView) and scales proportionally from the 360 px design.
+    A brushed-metal faceplate (light) or black anodised one (dark), driven by one
+    Amount macro: a knurled knob over an engraved scale, four effect LEDs, the
+    build-up curve as an LED meter (itself a second handle on Amount), and
+    Mix / Output faders. The header's theme switch picks Auto, Light or Dark.
+    Everything is drawn natively (no WebView) and scales proportionally from
+    the 360 px design.
 
     The header's MAIN / TRACK pill switches the instance's role. As MAIN, the
     slot under the chips shows the curve, the EFFECTS depth knobs or the TRACKS
@@ -29,7 +32,8 @@
 */
 class PreDropAudioProcessorEditor final : public juce::AudioProcessorEditor,
                                     public juce::FileDragAndDropTarget,
-                                    private juce::Timer
+                                    private juce::Timer,
+                                    private Zanders::ThemeManager::Listener
 {
 public:
     explicit PreDropAudioProcessorEditor (PreDropAudioProcessor&);
@@ -47,6 +51,7 @@ public:
 
 private:
     void timerCallback() override;
+    void themeChanged() override;
     void updateRiserButton();
     void updateHpfButton();
     void fitRiserLabel();
@@ -186,8 +191,10 @@ private:
     };
     LinkControls link;
 
-    // The header's preset pill, between the wordmark and the MAIN pill.
+    // The header's preset window, between the wordmark and the theme switch.
     PresetButton presetButton;
+    Zanders::ThemeSwitch themeSwitch;
+    Zanders::Draw::PlateCache plate;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PreDropAudioProcessorEditor)
 };

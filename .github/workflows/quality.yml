@@ -16,7 +16,9 @@ concurrency:
 jobs:
   rtsan:
     name: RealtimeSanitizer
-    runs-on: ubuntu-latest
+    # Pinned: apt.llvm.org has no clang packages for every new Ubuntu release
+    # (ubuntu-latest moved to 26.04, which llvm.sh can't install clang 20 on).
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 

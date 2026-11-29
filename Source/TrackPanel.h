@@ -36,10 +36,7 @@ public:
 
         name.setEditable (false, true, false);   // double-click to rename
         name.setJustificationType (juce::Justification::centredLeft);
-        name.setColour (juce::Label::textColourId, PreDrop::Palette::textStrong);
-        name.setColour (juce::Label::textWhenEditingColourId, PreDrop::Palette::textStrong);
-        name.setColour (juce::Label::backgroundWhenEditingColourId, PreDrop::Palette::panelBottom);
-        name.setColour (juce::Label::outlineWhenEditingColourId, PreDrop::Palette::badge);
+        // Its colours come from the look-and-feel, so they follow the theme.
         name.setTooltip ("This track's name in the main's TRACKS list. Double-click to rename; clear it to use the track's own name.");
         name.onTextChange = [this]
         {
@@ -112,28 +109,32 @@ public:
     {
         using namespace PreDrop;
         const float s = uiScale;
-        g.setColour (Palette::chipSurface);
-        g.fillRoundedRectangle (getLocalBounds().toFloat(), 12.0f * s);
+        const auto& t = Zanders::theme();
+        Zanders::Draw::engravedBox (g, getLocalBounds().toFloat(), 4.0f * s, t, s);
 
         const auto [title, detail] = statusLines();
         const bool linked = processor.getLink().getHub().linkActive();
         auto area = getLocalBounds().toFloat().reduced (12.0f * s, 10.0f * s);
 
-        g.setFont (Fonts::sans (10.0f * s, true, 0.12f));
-        g.setColour (linked ? Palette::cyan : Palette::amber);
-        g.drawText (title, area.removeFromTop (13.0f * s), juce::Justification::centredLeft, false);
+        // A green LED when linked to a main, amber when not, then the status.
+        auto titleRow = area.removeFromTop (13.0f * s);
+        Zanders::Draw::led (g, { titleRow.getX() + 3.0f * s, titleRow.getCentreY() }, 6.0f * s,
+                            linked ? t.ledGreen : t.ledAmber, 1.0f, t, s);
+        g.setFont (Fonts::sans (11.0f * s, true, 0.12f));
+        g.setColour (linked ? Palette::textStrong() : Palette::warning());
+        g.drawText (title, titleRow.withTrimmedLeft (12.0f * s), juce::Justification::centredLeft, false);
 
         g.setFont (Fonts::sans (9.5f * s, false, 0.02f));
-        g.setColour (Palette::textDim);
+        g.setColour (Palette::textDim());
         g.drawText (detail, area.removeFromTop (13.0f * s), juce::Justification::centredLeft, true);
 
         g.setFont (Fonts::sans (9.0f * s, true, 0.12f));
-        g.setColour (Palette::textDimmer);
+        g.setColour (Palette::textDimmer());
         g.drawText (returnMode ? "SENDS" : "TRACK NAME", nameCaption.toFloat(), juce::Justification::centredLeft, false);
         if (returnMode)
         {
             g.setFont (Fonts::sans (10.0f * s, false, 0.02f));
-            g.setColour (Palette::textMid);
+            g.setColour (Palette::textMid());
             g.drawText ("Each track's send knob sets how much it gets.", name.getBounds().toFloat(),
                         juce::Justification::centredLeft, true);
         }
@@ -143,10 +144,10 @@ public:
         {
             const auto text = levelText[i].toFloat();
             g.setFont (Fonts::sans (9.0f * s, true, 0.06f));
-            g.setColour (Palette::textMid);
+            g.setColour (Palette::textMid());
             g.drawText (labels[i], text.withHeight (text.getHeight() * 0.5f), juce::Justification::bottomLeft, false);
             g.setFont (Fonts::mono (9.5f * s));
-            g.setColour (colours()[i]);
+            g.setColour (Palette::textDim());
             g.drawText (Format::percent ((float) levels[i].getValue()),
                         text.withTrimmedTop (text.getHeight() * 0.5f), juce::Justification::topLeft, false);
         }
@@ -190,7 +191,7 @@ private:
     static std::array<juce::Colour, 3> colours()
     {
         using namespace PreDrop::Palette;
-        return { cyan, violet, pink };
+        return { hpf(), reverb(), delay() };
     }
 
     std::pair<juce::String, juce::String> statusLines() const

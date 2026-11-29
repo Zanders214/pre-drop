@@ -21,24 +21,30 @@ namespace
         return arrangement.getBoundingBox (0, -1, true).getWidth();
     }
 
+    // The wordmark style (bold, 0.04 em), at 16 px rather than the design's 17
+    // so the preset window keeps room for a name beside the theme switch.
+    juce::Font wordmarkFont (float s) { return Fonts::sans (16.0f * s, true, 0.04f); }
+
     float paramValue (const PreDropAudioProcessor& p, const char* id) { return p.getState().getRawParameterValue (id)->load(); }
 
-    // The DOWNLIFTER button is dimmed while there is none.
+    // The DOWNLIFTER key's lamp is lit while there is one; the key is dimmed while there isn't.
     void showDownlifterState (juce::TextButton& button, const PreDropAudioProcessor& p)
     {
         const bool on = paramValue (p, EffectSettings::specs[(size_t) EffectSettings::Id::dropOn].id) >= 0.5f;
         if (const float alpha = on ? 1.0f : 0.45f; ! juce::exactlyEqual (alpha, button.getAlpha()))
             button.setAlpha (alpha);
+        if (on != button.getToggleState())
+            button.setToggleState (on, juce::dontSendNotification);
     }
 
     // Per-effect depth knobs, in display order. IDs match PluginProcessor's
-    // ParamID namespace; colours match the effect chips.
+    // ParamID namespace; colours match the effect LEDs.
     constexpr std::array<const char*, 4> depthParamIds { "reverbDepth", "delayDepth", "riserDepth", "hpfDepth" };
     constexpr std::array<const char*, 4> depthNames    { "REVERB", "DELAY", "RISER", "HIGH-PASS" };
     juce::Colour depthColour (int i)
     {
         using namespace PreDrop::Palette;
-        const std::array<juce::Colour, 4> cols { violet, pink, amber, cyan };
+        const std::array<juce::Colour, 4> cols { reverb(), delay(), riser(), hpf() };
         return cols[(size_t) juce::jlimit (0, 3, i)];
     }
 }
@@ -53,6 +59,10 @@ PreDropAudioProcessorEditor::PreDropAudioProcessorEditor (PreDropAudioProcessor&
       link (p),
       presetButton (p, looks.pills)
 {
+    // Every child without a look of its own (text fields, menus, tooltips)
+    // takes the editor's, which follows the theme.
+    setLookAndFeel (&looks.pills);
+
     // --- Amount knob ---------------------------------------------------------
     amountSlider.setSliderStyle (juce::Slider::RotaryVerticalDrag);
     // 270 degree sweep from 7:30 to 4:30. JUCE wants non-negative angles, so
@@ -65,6 +75,7 @@ PreDropAudioProcessorEditor::PreDropAudioProcessorEditor (PreDropAudioProcessor&
                                     .convertFrom0to1 (p.getState().getParameter ("amount")->getDefaultValue());
     amountSlider.setDoubleClickReturnValue (true, defaultAmount);
     amountSlider.setLookAndFeel (&looks.pills);
+    Zanders::LookAndFeel::setDial (amountSlider, true);
     addAndMakeVisible (amountSlider);
 
     // --- Mix / Output sliders ------------------------------------------------
@@ -130,11 +141,19 @@ PreDropAudioProcessorEditor::PreDropAudioProcessorEditor (PreDropAudioProcessor&
     addAndMakeVisible (link.tracksButton);
 
     link.roleButton.setLookAndFeel (&looks.pills);
+    Zanders::LookAndFeel::setLamp (link.roleButton, Zanders::LookAndFeel::Lamp::status);
     link.roleButton.setPaintingIsUnclipped (true);
     link.roleButton.setTooltip ("What this PreDrop does: MAIN on your master, TRACK on a track, RETURN on a return track. Click to choose.");
     link.roleButton.onClick = [this] { showRoleMenu(); };
     addAndMakeVisible (link.roleButton);
     addAndMakeVisible (presetButton);
+
+    // The theme switch: Auto (the computer's setting), Light or Dark, shared by
+    // every Zanders plug-in. Another one may have changed it since we last looked.
+    themeSwitch.setComponentID ("theme");
+    addAndMakeVisible (themeSwitch);
+    Zanders::ThemeManager::get().reloadSavedMode();
+    Zanders::ThemeManager::get().addListener (this);
 
     addChildComponent (link.matrix);
     addChildComponent (link.panel);
@@ -167,7 +186,7 @@ PreDropAudioProcessorEditor::PreDropAudioProcessorEditor (PreDropAudioProcessor&
     effectViews.dropButton.setLookAndFeel (&looks.pills);
     effectViews.dropButton.setComponentID ("downlifter");
     effectViews.dropButton.setTooltip ("After the drop (Amount falling from a build-up within a beat), the riser "
-                                       "falls and the reverb and delay ring out (dimmed while it's off). Click for its settings.");
+                                       "falls and the reverb and delay ring out (lit while it's on). Click for its settings.");
     effectViews.dropButton.onClick = [this] { setReveal (Reveal::drop); };
     addAndMakeVisible (effectViews.dropButton);
     showDownlifterState (effectViews.dropButton, processorRef);
@@ -209,6 +228,8 @@ PreDropAudioProcessorEditor::PreDropAudioProcessorEditor (PreDropAudioProcessor&
 PreDropAudioProcessorEditor::~PreDropAudioProcessorEditor()
 {
     stopTimer();
+    if (auto* themes = Zanders::ThemeManager::getInstanceWithoutCreating())
+        themes->removeListener (this);
     processorRef.getEffectPlugins().closeWindows();   // plug-in windows close with PreDrop's
     amountSlider.setLookAndFeel (nullptr);
     mixSlider.setLookAndFeel (nullptr);
@@ -221,6 +242,14 @@ PreDropAudioProcessorEditor::~PreDropAudioProcessorEditor()
     link.roleButton.setLookAndFeel (nullptr);
     for (auto& sl : depthSliders)
         sl.setLookAndFeel (nullptr);
+    setLookAndFeel (nullptr);
+}
+
+void PreDropAudioProcessorEditor::themeChanged()
+{
+    looks.pills.applyTheme();
+    looks.knobs.applyTheme();
+    sendLookAndFeelChange();   // children re-read their colours, and everything repaints
 }
 
 void PreDropAudioProcessorEditor::setReveal (Reveal newReveal)
@@ -437,15 +466,16 @@ void PreDropAudioProcessorEditor::paintOverChildren (juce::Graphics& g)
     if (! riserUi.dragActive)
         return;
 
-    // Drop target: dim the face and invite the drop, in the accent colour.
+    // Drop target: cover the face and invite the drop, outlined in amber.
+    const auto& t = Zanders::theme();
     const float s = uiScale;
     const auto area = getLocalBounds().toFloat().reduced (8.0f * s);
-    g.setColour (Palette::panelBottom.withAlpha (0.85f));
-    g.fillRoundedRectangle (area, 14.0f * s);
-    g.setColour (Palette::badge);
-    g.drawRoundedRectangle (area, 14.0f * s, juce::jmax (1.0f, 2.0f * s));
-    g.setFont (Fonts::sans (13.0f * s, true, 0.14f));
-    g.drawText ("DROP TO USE AS RISER", area, juce::Justification::centred, false);
+    g.setColour (t.plateMid.withAlpha (0.92f));
+    g.fillRoundedRectangle (area, 4.0f * s);
+    g.setColour (t.ledAmber);
+    g.drawRoundedRectangle (area, 4.0f * s, juce::jmax (1.0f, 2.0f * s));
+    g.setFont (Fonts::sans (14.0f * s, true, 0.16f));
+    Zanders::Draw::engravedText (g, "DROP TO USE AS RISER", area, juce::Justification::centred, t.ink, t, s);
 }
 
 void PreDropAudioProcessorEditor::timerCallback()
@@ -509,41 +539,19 @@ void PreDropAudioProcessorEditor::timerCallback()
 
 void PreDropAudioProcessorEditor::paint (juce::Graphics& g)
 {
+    const auto& t = Zanders::theme();
     const float s = uiScale;
     const auto w = (float) getWidth();
-    const auto h = (float) getHeight();
 
-    // --- panel: radial gradient like the CSS backdrop -----------------------
-    const juce::Point centre (w * 0.5f, -0.1f * h);
-    float radius = 0.0f;
-    radius = juce::jmax (radius, centre.getDistanceFrom ({ 0.0f, 0.0f }));
-    radius = juce::jmax (radius, centre.getDistanceFrom ({ w,    0.0f }));
-    radius = juce::jmax (radius, centre.getDistanceFrom ({ 0.0f, h    }));
-    radius = juce::jmax (radius, centre.getDistanceFrom ({ w,    h    }));
-
-    juce::ColourGradient panel (Palette::panelTop, centre.x, centre.y,
-                                Palette::panelBottom, centre.x, centre.y + radius, true);
-    panel.addColour (0.6, Palette::panelBottom);
-
-    // Solid dark base first so the rounded panel's corners read as clean dark
-    // rather than showing whatever the host paints behind a (not-guaranteed)
-    // transparent corner.
-    g.fillAll (Palette::panelBottom);
-
-    const float cornerRadius = 16.0f * s;
-    const auto  panelBounds  = getLocalBounds().toFloat().reduced (juce::jmax (1.0f, s));
-    g.setGradientFill (panel);
-    g.fillRoundedRectangle (panelBounds, cornerRadius);
-
-    g.setColour (Palette::hairline);
-    g.drawRoundedRectangle (panelBounds, cornerRadius, juce::jmax (1.0f, s));
+    // The faceplate (cached): brushed metal, screws, outline. Behind its round
+    // corners, the plate's edge colour rather than whatever the host paints.
+    g.fillAll (t.plateEdge);
+    plate.draw (g, getLocalBounds(), t, s);
 
     paintHeader (g, s);
 
-    // Separator between the curve and the slider section.
-    g.setColour (Palette::hairline);
-    g.fillRect (juce::Rectangle (kPanelPad * s, (float) layout.sliderSeparatorY,
-                                 w - 2.0f * kPanelPad * s, juce::jmax (1.0f, s)));
+    // An engraved divider between the meter and the faders.
+    Zanders::Draw::engravedLineH (g, kPanelPad * s, w - kPanelPad * s, (float) layout.sliderSeparatorY, t, s);
 
     paintSliderLabels (g, s);
 
@@ -554,76 +562,73 @@ void PreDropAudioProcessorEditor::paint (juce::Graphics& g)
 void PreDropAudioProcessorEditor::paintDepthPanel (juce::Graphics& g, float s) const
 {
     using namespace PreDrop;
+    const auto& t = Zanders::theme();
 
-    // Soft backing so the knobs read as a grouped panel over the curve's slot.
-    const auto panel = layout.reveal.toFloat();
-    g.setColour (Palette::chipSurface);
-    g.fillRoundedRectangle (panel, 12.0f * s);
+    // An engraved outline groups the knobs in the meter's slot.
+    Zanders::Draw::engravedBox (g, layout.reveal.toFloat(), 4.0f * s, t, s);
 
-    // Dial convention: name + mono value stacked *beneath* the arc — the name in
-    // grey (--text-2), the value in the dial's own effect colour.
-    const auto nameFont  = Fonts::sans (10.0f * s, true, 0.10f);   // --tracking-data
+    // Under each knob its name, with an LED in the effect's colour lit by the
+    // depth, and the value as a readout.
+    const auto nameFont  = Fonts::sans (11.0f * s, true, 0.12f);
     const auto valueFont = Fonts::mono (10.0f * s);
+    const float led    = 6.0f * s;
+    const float ledGap = 4.0f * s;
 
     for (size_t i = 0; i < depthParamIds.size(); ++i)
     {
-        const auto  col    = layout.depthKnobs[i].toFloat();
-        const auto  dial   = depthSliders[i].getBounds().toFloat();
-        const float value  = paramValue (processorRef, depthParamIds[i]);
+        const auto  col     = layout.depthKnobs[i].toFloat();
+        const auto  dial    = depthSliders[i].getBounds().toFloat();
+        const float value   = paramValue (processorRef, depthParamIds[i]);
         const float textTop = dial.getBottom() + 2.0f * s;
 
+        const float nameW = Zanders::Fonts::width (nameFont, depthNames[i]);
+        const float left  = col.getCentreX() - (led + ledGap + nameW) * 0.5f;
+        Zanders::Draw::led (g, { left + led * 0.5f, textTop + 6.0f * s }, led, depthColour ((int) i),
+                            value > 0.0f ? juce::jmin (1.0f, 0.2f + 1.6f * value) : 0.0f, t, s);
+
         g.setFont (nameFont);
-        g.setColour (Palette::textMid);
-        g.drawText (depthNames[i],
-                    juce::Rectangle (col.getX(), textTop, col.getWidth(), 12.0f * s),
-                    juce::Justification::centredTop, false);
+        Zanders::Draw::engravedText (g, depthNames[i], juce::Rectangle (left + led + ledGap, textTop, nameW + 2.0f * s, 12.0f * s),
+                                     juce::Justification::centredLeft, t.ink, t, s);
 
         g.setFont (valueFont);
-        g.setColour (depthColour ((int) i));
-        g.drawText (Format::percent (value),
-                    juce::Rectangle (col.getX(), textTop + 12.0f * s, col.getWidth(), 13.0f * s),
-                    juce::Justification::centredTop, false);
+        Zanders::Draw::engravedText (g, Format::percent (value),
+                                     juce::Rectangle (col.getX(), textTop + 12.0f * s, col.getWidth(), 13.0f * s),
+                                     juce::Justification::centredTop, t.inkMuted, t, s);
     }
 }
 
 void PreDropAudioProcessorEditor::paintHeader (juce::Graphics& g, float s) const
 {
+    const auto& t = Zanders::theme();
     const auto area = layout.header.toFloat();
 
-    // Wordmark: house brand "Zanders" in primary text, tight against the pink
-    // product name — CamelCase, no space, per the design-system Wordmark.
-    const auto wordmarkFont = Fonts::sans (16.0f * s, true, -0.01f);   // --tracking-title
-    g.setFont (wordmarkFont);
+    // The wordmark: ZANDERS, then the plug-in's name in the brand red.
+    const auto font = wordmarkFont (s);
+    g.setFont (font);
+    const juce::String house ("ZANDERS ");
+    Zanders::Draw::engravedText (g, house, area, juce::Justification::centredLeft, t.inkStrong, t, s);
+    Zanders::Draw::engravedText (g, "PreDrop", area.withTrimmedLeft (Zanders::Fonts::width (font, house)),
+                                 juce::Justification::centredLeft, t.brandRed, t, s);
 
-    const juce::String house ("Zanders");
-    g.setColour (Palette::textStrong);
-    g.drawText (house, area, juce::Justification::centredLeft, false);
-
-    g.setColour (Palette::pink);
-    g.drawText ("PreDrop", area.withTrimmedLeft (textWidth (wordmarkFont, house)),
-                juce::Justification::centredLeft, false);
-
-    // The MAIN / TRACK pill (a button) sits at the header's right edge.
+    // The preset window, the theme switch and the MAIN / TRACK key are children.
 }
 
 void PreDropAudioProcessorEditor::paintSliderLabels (juce::Graphics& g, float s) const
 {
+    const auto& t = Zanders::theme();
     const float mix  = paramValue (processorRef, "mix");
     const float trim = paramValue (processorRef, "outputTrim");
 
-    const auto nameFont  = Fonts::sans (10.0f * s, false, 0.08f);
-    const auto valueFont = Fonts::mono (10.0f * s);
+    const auto nameFont  = Fonts::sans (11.0f * s, true, 0.16f);   // legend-section
+    const auto valueFont = Fonts::mono (10.0f * s);                // readout
 
     auto drawRow = [&] (juce::Rectangle<int> area, const juce::String& name, const juce::String& value)
     {
         const auto r = area.toFloat();
         g.setFont (nameFont);
-        g.setColour (Palette::textDimmer);
-        g.drawText (name, r, juce::Justification::centredLeft, false);
-
+        Zanders::Draw::engravedText (g, name, r, juce::Justification::centredLeft, t.ink, t, s);
         g.setFont (valueFont);
-        g.setColour (Palette::textMid);
-        g.drawText (value, r, juce::Justification::centredRight, false);
+        Zanders::Draw::engravedText (g, value, r, juce::Justification::centredRight, t.inkMuted, t, s);
     };
 
     drawRow (layout.mixLabel,  "MIX",    isReturnMode() ? juce::String ("WET ONLY") : Format::percent (mix));
@@ -643,15 +648,18 @@ void PreDropAudioProcessorEditor::resized()
 
     auto area = getLocalBounds().reduced (px (kPanelPad));
 
+    // Header: the wordmark, the preset window, the theme switch, the MAIN key.
     layout.header = area.removeFromTop (px (20.0f));
-    link.roleButton.setBounds (layout.header.withTrimmedLeft (layout.header.getWidth() - px (78.0f))
-                                            .withSizeKeepingCentre (px (78.0f), px (20.0f)));
     {
-        // The preset pill fills the space between the wordmark and the role pill.
-        const auto wordmark = (int) std::ceil (textWidth (Fonts::sans (16.0f * s, true, -0.01f), "ZandersPreDrop"));
-        auto between = layout.header.withTrimmedLeft (wordmark + px (10.0f))
-                                    .withRight (link.roleButton.getX() - px (8.0f));
-        presetButton.setBounds (between.withSizeKeepingCentre (between.getWidth(), px (16.0f)));
+        auto header = layout.header;
+        link.roleButton.setBounds (header.removeFromRight (px (70.0f)));
+        header.removeFromRight (px (8.0f));
+        themeSwitch.setBounds (header.removeFromRight (px (41.0f)).withSizeKeepingCentre (px (41.0f), px (16.0f)));
+        header.removeFromRight (px (8.0f));
+
+        const auto wordmark = (int) std::ceil (textWidth (wordmarkFont (s), "ZANDERS PreDrop"));
+        header.removeFromLeft (wordmark + px (8.0f));
+        presetButton.setBounds (header.withSizeKeepingCentre (header.getWidth(), px (16.0f)));
     }
 
     area.removeFromTop (px (14.0f));                       // gap before knob
@@ -735,15 +743,15 @@ void PreDropAudioProcessorEditor::resized()
     layout.sliderSeparatorY = area.getY();
     area.removeFromTop (px (18.0f));                       // padding under the separator
 
-    auto sliders = area.removeFromTop (px (38.0f));
+    auto sliders = area.removeFromTop (px (40.0f));
     const int gap  = px (22.0f);
     const int colW = (sliders.getWidth() - gap) / 2;
 
     auto layoutColumn = [&] (juce::Rectangle<int> column, juce::Rectangle<int>& labelOut, juce::Slider& slider)
     {
         labelOut = column.removeFromTop (px (14.0f));
-        column.removeFromTop (px (8.0f));
-        slider.setBounds (column.removeFromTop (px (16.0f)));
+        column.removeFromTop (px (6.0f));
+        slider.setBounds (column.removeFromTop (px (20.0f)));
     };
 
     auto mixColumn  = sliders.removeFromLeft (colW);

@@ -64,7 +64,10 @@ public:
         shownLabel = label;
         fitLabel();
         setToggleState (name.isNotEmpty(), juce::dontSendNotification);
-        setColour (juce::TextButton::textColourOffId, missing.isNotEmpty() || leaks ? PreDrop::Palette::amber : PreDrop::Palette::textStrong);
+        if (missing.isNotEmpty() || leaks)
+            setColour (juce::TextButton::textColourOffId, Zanders::theme().ledAmber);   // amber on the black key
+        else
+            removeColour (juce::TextButton::textColourOffId);
 
         const juce::String kind = slot == Slot::reverb ? "reverb" : "delay";
         if (missing.isNotEmpty())

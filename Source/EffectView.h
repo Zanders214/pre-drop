@@ -44,6 +44,7 @@ public:
             b->setPaintingIsUnclipped (true);
         }
         backButton.setButtonText ("BACK");
+        Zanders::LookAndFeel::setLamp (backButton, Zanders::LookAndFeel::Lamp::none);
         backButton.setTooltip ("Back to the effect depths.");
         backButton.onClick = [this] { if (onBack != nullptr) onBack(); };
         addAndMakeVisible (backButton);
@@ -190,15 +191,19 @@ public:
     {
         using namespace PreDrop;
         const float s = uiScale;
-        g.setColour (Palette::chipSurface);
-        g.fillRoundedRectangle (getLocalBounds().toFloat(), 12.0f * s);
+        const auto& t = Zanders::theme();
+        Zanders::Draw::engravedBox (g, getLocalBounds().toFloat(), 4.0f * s, t, s);
 
-        g.setFont (Fonts::sans (10.0f * s, true, 0.12f));
-        g.setColour (accent());
-        g.drawText (title(), titleArea.toFloat(), juce::Justification::centredRight, false);
+        // The title, right-aligned, after a lit LED in the effect's colour.
+        const auto titleFont = Fonts::sans (11.0f * s, true, 0.16f);
+        g.setFont (titleFont);
+        Zanders::Draw::engravedText (g, title(), titleArea.toFloat(), juce::Justification::centredRight, t.ink, t, s);
+        const float titleW = Zanders::Fonts::width (titleFont, title());
+        Zanders::Draw::led (g, { (float) titleArea.getRight() - titleW - 8.0f * s, (float) titleArea.getCentreY() },
+                            6.0f * s, accent(), 1.0f, t, s);
 
-        g.setFont (Fonts::sans (9.0f * s, false, 0.02f));
-        g.setColour (usesBuiltIn() ? Palette::textDim : Palette::amber);
+        g.setFont (Fonts::sans (10.0f * s, false, 0.02f));
+        g.setColour (usesBuiltIn() ? Palette::textDim() : Palette::warning());
         g.drawText (shownNote, noteArea.toFloat(), juce::Justification::centred, true);
     }
 
@@ -263,12 +268,12 @@ private:
         using namespace PreDrop::Palette;
         switch (effect)
         {
-            case Effect::reverb: return violet;
-            case Effect::delay:  return pink;
-            case Effect::drop:   return amber;
+            case Effect::reverb: return reverb();
+            case Effect::delay:  return delay();
+            case Effect::drop:   return riser();
             case Effect::hpf:    break;
         }
-        return cyan;
+        return hpf();
     }
 
     juce::String title() const
