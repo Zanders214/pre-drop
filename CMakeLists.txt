@@ -75,7 +75,9 @@ set(PREDROP_APP_SOURCES
     Source/EffectPlugins.cpp
     Source/RiserSource.cpp
     Source/TrackLink.cpp
-    Source/PresetManager.cpp)
+    Source/PresetManager.cpp
+    Source/Zanders/ZandersTheme.cpp
+    Source/Zanders/ZandersLookAndFeel.cpp)
 
 target_sources(PreDrop PRIVATE ${PREDROP_APP_SOURCES})
 

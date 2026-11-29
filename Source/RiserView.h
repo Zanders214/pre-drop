@@ -36,9 +36,6 @@ public:
 
         // Hidden until a double-click; it owns the text editor while typing.
         entry.setJustificationType (juce::Justification::centred);
-        entry.setColour (juce::Label::textWhenEditingColourId, PreDrop::Palette::textStrong);
-        entry.setColour (juce::Label::backgroundWhenEditingColourId, PreDrop::Palette::panelBottom);
-        entry.setColour (juce::Label::outlineWhenEditingColourId, PreDrop::Palette::badge);
         entry.onTextChange  = [this] { setValue (getValueFromText (entry.getText()), juce::sendNotificationSync); };
         entry.onEditorHide  = [this] { entry.setVisible (false); };
         addChildComponent (entry);
@@ -99,23 +96,21 @@ public:
     {
         using namespace PreDrop;
         const float s = scale();
-        const auto bounds = getLocalBounds().toFloat().reduced (juce::jmax (0.5f, s));
-        const float radius = bounds.getHeight() * 0.5f;
+        const auto& t = Zanders::theme();
+        const auto bounds = getLocalBounds().toFloat().withTrimmedBottom (juce::jmax (1.0f, s));
 
-        float fill = 0.06f;
-        if (isMouseButtonDown())
-            fill = 0.10f;
-        else if (isMouseOver())
-            fill = 0.08f;
-        g.setColour (juce::Colour::fromFloatRGBA (1.0f, 1.0f, 1.0f, fill));
-        g.fillRoundedRectangle (bounds, radius);
-        g.setColour (juce::Colour::fromFloatRGBA (1.0f, 1.0f, 1.0f, 0.12f));
-        g.drawRoundedRectangle (bounds, radius, juce::jmax (1.0f, s));
+        // A small black window, like a counter's display.
+        Zanders::Draw::recess (g, bounds, 2.0f * s, t.window, t, s);
+        if (isMouseButtonDown() || isMouseOver())
+        {
+            g.setColour (juce::Colours::white.withAlpha (isMouseButtonDown() ? 0.08f : 0.05f));
+            g.fillRoundedRectangle (bounds, 2.0f * s);
+        }
 
         if (entry.isVisible())
             return;
 
-        // The number in the riser's colour, its unit after it, centred together.
+        // The number lit in amber, its unit after it, centred together.
         const auto numberFont = Fonts::mono (9.5f * s);
         const auto unitFont   = Fonts::sans (8.0f * s, true, 0.08f);
         const auto number     = getTextFromValue (getValue());
@@ -125,11 +120,11 @@ public:
         const float x         = bounds.getCentreX() - (numberW + gap + unitW) * 0.5f;
 
         g.setFont (numberFont);
-        g.setColour (Palette::amber);
+        g.setColour (t.ledAmber);
         g.drawText (number, juce::Rectangle (x, bounds.getY(), numberW + 2.0f * s, bounds.getHeight()),
                     juce::Justification::centredLeft, false);
         g.setFont (unitFont);
-        g.setColour (Palette::textDim);
+        g.setColour (t.switchIdle);
         g.drawText (unit, juce::Rectangle (x + numberW + gap, bounds.getY(), unitW + 2.0f * s, bounds.getHeight()),
                     juce::Justification::centredLeft, false);
     }
@@ -309,14 +304,15 @@ public:
     {
         using namespace PreDrop;
         const float s = uiScale;
+        const auto& th = Zanders::theme();
         const auto area = getLocalBounds().toFloat();
-        g.setColour (Palette::panelBottom.withAlpha (0.55f));
-        g.fillRoundedRectangle (area, 6.0f * s);
+        // The sample shows in a black window, like a scope.
+        Zanders::Draw::recess (g, area, 3.0f * s, th.window, th, s);
 
         if (! hasSample())
         {
-            g.setFont (Fonts::sans (9.5f * s, false, 0.02f));
-            g.setColour (Palette::textDim);
+            g.setFont (Fonts::sans (10.0f * s, false, 0.02f));
+            g.setColour (th.switchIdle);
             g.drawFittedText ("The built-in noise riser rises with the build-up.\nLoad a sample, or drop one on PreDrop, to set its timing.",
                               area.reduced (10.0f * s, 4.0f * s).toNearestInt(), juce::Justification::centred, 3);
             return;
@@ -335,10 +331,10 @@ public:
             const float end = xOfBars (loopBars());
             if (end < area.getRight())
             {
-                g.setColour (Palette::panelBottom.withAlpha (0.6f));
+                g.setColour (th.window.withAlpha (0.6f));
                 g.fillRect (juce::Rectangle (end, wave.getY(), area.getRight() - end, wave.getHeight()));
             }
-            g.setColour (Palette::amber.withAlpha (0.9f));
+            g.setColour (th.ledAmber.withAlpha (0.9f));
             g.fillRect (juce::Rectangle (end - juce::jmax (1.0f, s), area.getY(), juce::jmax (1.0f, s) * 1.5f, area.getHeight()));
             g.fillRoundedRectangle (juce::Rectangle (end - 6.0f * s, ruler.getY() + 1.0f * s, 6.0f * s, 9.0f * s), 1.5f * s);
         }
@@ -409,15 +405,15 @@ private:
             const float x = ruler.getX() + (float) bar * barPx;
             if (beatPx >= 5.0f * s)
             {
-                g.setColour (Palette::hairline);
+                g.setColour (juce::Colours::white.withAlpha (0.07f));
                 for (int beat = 1; beat < t.beatsPerBar; ++beat)
                     g.fillRect (juce::Rectangle (x + (float) beat * beatPx, wave.getY(), juce::jmax (1.0f, 0.5f * s), wave.getHeight()));
             }
             if (bar % every != 0)
                 continue;
-            g.setColour (Palette::sliderTrack);
+            g.setColour (juce::Colours::white.withAlpha (0.16f));
             g.fillRect (juce::Rectangle (x, ruler.getY() + 2.0f * s, juce::jmax (1.0f, 0.75f * s), wave.getBottom() - ruler.getY() - 2.0f * s));
-            g.setColour (Palette::textDimmer);
+            g.setColour (Zanders::theme().switchIdle);
             g.drawText (juce::String (bar + 1), juce::Rectangle (x + 3.0f * s, ruler.getY(), barPx * (float) every, ruler.getHeight()),
                         juce::Justification::centredLeft, false);
         }
@@ -437,7 +433,7 @@ private:
         const double columnsPerBar = shown.timing.barSeconds() / shown.lengthSeconds * columns;
         const double barsPerPixel  = spanBars() / wave.getWidth();
 
-        g.setColour (Palette::amber.withAlpha (0.8f));
+        g.setColour (Zanders::theme().ledAmber.withAlpha (0.8f));
         const int pixels = juce::roundToInt (wave.getWidth());
         for (int x = 0; x < pixels; ++x)
         {
@@ -497,6 +493,7 @@ public:
         }
 
         backButton.setButtonText ("BACK");
+        Zanders::LookAndFeel::setLamp (backButton, Zanders::LookAndFeel::Lamp::none);
         backButton.setTooltip ("Back to the effect depths.");
         backButton.onClick = [this] { if (onBack != nullptr) onBack(); };
 
@@ -536,7 +533,7 @@ public:
                                        std::pair { Id::riserEnd, "Where the noise's sweep ends, at full Amount." },
                                        std::pair { Id::riserResonance, "Narrows the noise into a whistle." } })
         {
-            noiseKnobs.push_back (std::make_unique<SettingKnob> (p.getState(), id, PreDrop::Palette::amber, knobLookAndFeel, tip));
+            noiseKnobs.push_back (std::make_unique<SettingKnob> (p.getState(), id, PreDrop::Palette::riser(), knobLookAndFeel, tip));
             addChildComponent (*noiseKnobs.back());
         }
         refresh();
@@ -628,17 +625,16 @@ public:
     {
         using namespace PreDrop;
         const float s = uiScale;
-        g.setColour (Palette::chipSurface);
-        g.fillRoundedRectangle (getLocalBounds().toFloat(), 12.0f * s);
+        Zanders::Draw::engravedBox (g, getLocalBounds().toFloat(), 4.0f * s, Zanders::theme(), s);
 
-        g.setFont (Fonts::sans (8.5f * s, true, 0.08f));
-        g.setColour (processor.getRiser().getTiming().matchProject ? Palette::textMid : Palette::textDimmer);
+        g.setFont (Fonts::sans (9.5f * s, true, 0.08f));
+        g.setColour (processor.getRiser().getTiming().matchProject ? Palette::textMid() : Palette::textDimmer());
         g.drawText (shown.status, areas.status.toFloat(), juce::Justification::centredRight, false);
 
         if (shown.length <= 0.0)
         {
             g.setFont (Fonts::sans (9.0f * s, false, 0.02f));
-            g.setColour (Palette::textDim);
+            g.setColour (Palette::textDim());
             g.drawFittedText ("The built-in noise sweeps from START to END as Amount rises.\n"
                               "Load a sample, or drop one on PreDrop, to use your own.",
                               areas.note, juce::Justification::centred, 2);

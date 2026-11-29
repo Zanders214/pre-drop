@@ -23,11 +23,7 @@ public:
         using namespace PreDrop;
         nameField.setText (name, false);
         nameField.setSelectAllWhenFocused (true);
-        nameField.setColour (juce::TextEditor::backgroundColourId, Palette::panelBottom);
-        nameField.setColour (juce::TextEditor::textColourId, Palette::textStrong);
-        nameField.setColour (juce::TextEditor::outlineColourId, Palette::hairline);
-        nameField.setColour (juce::TextEditor::focusedOutlineColourId, Palette::badge);
-        nameField.setColour (juce::CaretComponent::caretColourId, Palette::textStrong);
+        // A black window; its colours come from the look-and-feel and follow the theme.
         nameField.onReturnKey = [this] { finish (1); };
         nameField.onEscapeKey = [this] { finish (0); };
         nameField.onTextChange = [this] { update(); };
@@ -67,14 +63,24 @@ public:
     {
         using namespace PreDrop;
         const float s = scale();
+        const auto& t = Zanders::theme();
         g.fillAll (juce::Colours::black.withAlpha (0.6f));
-        g.setColour (Palette::panelTop);
-        g.fillRoundedRectangle (panel.toFloat(), 12.0f * s);
-        g.setColour (Palette::hairline);
-        g.drawRoundedRectangle (panel.toFloat(), 12.0f * s, juce::jmax (1.0f, s));
-        g.setFont (Fonts::sans (10.0f * s, true, 0.12f));
-        g.setColour (Palette::textMid);
-        g.drawText ("SAVE PRESET", titleArea.toFloat(), juce::Justification::centredLeft, false);
+
+        // A small plate of its own, over the face.
+        const auto r = panel.toFloat();
+        juce::Path shape;
+        shape.addRoundedRectangle (r, 4.0f * s);
+        juce::DropShadow (juce::Colours::black.withAlpha (0.5f), juce::roundToInt (12.0f * s), { 0, juce::roundToInt (4.0f * s) })
+            .drawForPath (g, shape);
+        auto plate = juce::ColourGradient::vertical (t.plateTop, r.getY(), t.plateBottom, r.getBottom());
+        plate.addColour (0.55, t.plateMid);
+        g.setGradientFill (plate);
+        g.fillPath (shape);
+        g.setColour (t.plateEdge);
+        g.strokePath (shape, juce::PathStrokeType (juce::jmax (1.0f, s)));
+
+        g.setFont (Fonts::sans (11.0f * s, true, 0.16f));
+        Zanders::Draw::engravedText (g, "SAVE PRESET", titleArea.toFloat(), juce::Justification::centredLeft, t.ink, t, s);
     }
 
     void resized() override
@@ -130,7 +136,7 @@ private:
 };
 
 /**
-    PresetButton: the header's preset pill. It shows the preset last saved or
+    PresetButton: the header's preset window. It shows the preset last saved or
     loaded (PRESETS before there is one) and opens a menu: Init (back to the
     default sound), the saved presets,
     Save preset... (asks for a name over the editor), Export... and Import...
@@ -152,6 +158,32 @@ public:
     }
 
     ~PresetButton() override { setLookAndFeel (nullptr); }
+
+    /** Drawn as the preset window: a black window cut into the plate, the name
+        in warm white, a chevron at the right. */
+    void paintButton (juce::Graphics& g, bool highlighted, bool down) override
+    {
+        const auto& t = Zanders::theme();
+        const float h = (float) getHeight();
+        const float k = h / 16.0f;
+        const auto r = getLocalBounds().toFloat().withTrimmedBottom (juce::jmax (1.0f, k));
+        Zanders::Draw::recess (g, r, 2.0f * k, t.window, t, k);
+        if (highlighted || down)
+        {
+            g.setColour (juce::Colours::white.withAlpha (down ? 0.08f : 0.05f));
+            g.fillRoundedRectangle (r, 2.0f * k);
+        }
+
+        g.setFont (windowFont (h));
+        g.setColour (t.keyLegend);
+        g.drawText (getButtonText(), r.withTrimmedLeft (textLeft * k).withTrimmedRight (textRight * k),
+                    juce::Justification::centredLeft, false);
+
+        juce::Path chevron;
+        const juce::Point c (r.getRight() - 6.5f * k, r.getCentreY());
+        chevron.addTriangle (c.x - 3.5f * k, c.y - 2.0f * k, c.x + 3.5f * k, c.y - 2.0f * k, c.x, c.y + 3.0f * k);
+        g.fillPath (chevron);
+    }
 
     /** Follows the current preset's name. From the editor's timer. */
     void refresh()
@@ -257,8 +289,11 @@ private:
     void fitLabel()
     {
         const auto label = shownName.isEmpty() ? juce::String ("PRESETS") : shownName.toUpperCase();
-        setButtonText (PreDropLookAndFeel::fitPillLabel (label, true, (float) getWidth(),
-                                                         PreDropLookAndFeel::pillScale (true, (float) getHeight())));
+        if (getWidth() > 0)
+            setButtonText (Zanders::Fonts::fitted (windowFont ((float) getHeight()), label,
+                                                   (float) getWidth() - (textLeft + textRight) * (float) getHeight() / 16.0f));
+        else
+            setButtonText (label);
     }
 
     void showMenu()
@@ -306,6 +341,11 @@ private:
         if (error.isNotEmpty())
             juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, title, error);
     }
+
+    // legend-window: 10 px at the window's 16 px, 0.08 em; 4 px in, 11 px kept for the chevron.
+    static juce::Font windowFont (float heightPx) { return PreDrop::Fonts::sans (10.0f * heightPx / 16.0f, true, 0.08f); }
+    static constexpr float textLeft  = 4.0f;
+    static constexpr float textRight = 11.0f;
 
     PresetManager&                     presets;
     juce::Array<juce::File>            listed;

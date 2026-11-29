@@ -65,13 +65,12 @@ public:
         using namespace PreDrop;
         const float s = uiScale;
 
-        g.setColour (Palette::chipSurface);
-        g.fillRoundedRectangle (getLocalBounds().toFloat(), 12.0f * s);
+        Zanders::Draw::engravedBox (g, getLocalBounds().toFloat(), 4.0f * s, Zanders::theme(), s);
 
         const auto message = [&] (const juce::String& text)
         {
             g.setFont (Fonts::sans (10.0f * s, false, 0.04f));
-            g.setColour (Palette::textDim);
+            g.setColour (Palette::textDim());
             g.drawFittedText (text, getLocalBounds().reduced ((int) (14.0f * s)).withTrimmedTop ((int) (22.0f * s)),
                               juce::Justification::centred, 3);
         };
@@ -98,7 +97,7 @@ public:
 
         // Column labels, and how far the list is scrolled when it is long.
         g.setFont (Fonts::sans (9.0f * s, true, 0.12f));
-        g.setColour (Palette::textDimmer);
+        g.setColour (Palette::textDimmer());
         const auto labelRow = juce::Rectangle (pad(), firstRowY() - 12.0f * s, (float) getWidth() - 2.0f * pad(), 11.0f * s);
         g.drawText ("TRACK", labelRow, juce::Justification::centredLeft, false);
         for (int e = 0; e < LinkHub::numEffects; ++e)
@@ -253,11 +252,11 @@ private:
         using namespace PreDrop::Palette;
         switch (e)
         {
-            case LinkHub::Effect::reverb: return violet;
-            case LinkHub::Effect::delay:  return pink;
+            case LinkHub::Effect::reverb: return reverb();
+            case LinkHub::Effect::delay:  return delay();
             case LinkHub::Effect::hpf:    break;
         }
-        return cyan;
+        return hpf();
     }
 
     // "WHOLE MIX" while nothing is linked, else what has linked.
@@ -277,7 +276,7 @@ private:
         else if (returns > 0)          text = "LINKED: " + count (returns, "RETURN", "RETURNS");
 
         g.setFont (Fonts::sans (9.5f * s, true, 0.12f));
-        g.setColour (tracks + returns > 0 ? Palette::cyan : Palette::textDim);
+        g.setColour (tracks + returns > 0 ? Palette::textStrong() : Palette::textDim());
         g.drawText (text, line, juce::Justification::centredLeft, false);
     }
 
@@ -293,7 +292,7 @@ private:
                                                first.getX() - pad() - 8.0f * s, rowH());
 
         g.setFont (row == 0 ? Fonts::sans (9.5f * s, true, 0.12f) : Fonts::sans (10.5f * s, false, 0.02f));
-        g.setColour (row == 0 ? Palette::textMid : Palette::textStrong);
+        g.setColour (row == 0 ? Palette::textMid() : Palette::textStrong());
         g.drawText (name, nameArea, juce::Justification::centredLeft, true);
 
         for (int e = 0; e < LinkHub::numEffects; ++e)
@@ -302,20 +301,20 @@ private:
             const auto bar = cell (row, effect);
             const auto [level, uniform] = levelOf (effect);
             const auto colour = effectColour (effect).withMultipliedAlpha (uniform ? 1.0f : 0.55f);
-            const float radius = bar.getHeight() * 0.5f;
+            const auto& t = Zanders::theme();
+            const float radius = 2.0f * s;
 
-            g.setColour (juce::Colour::fromFloatRGBA (1.0f, 1.0f, 1.0f, 0.04f));
-            g.fillRoundedRectangle (bar, radius);
+            // A small black window, filled to the level in the effect's LED colour.
+            Zanders::Draw::recess (g, bar, radius, t.window, t, s);
             if (level > 0.0f)
             {
-                g.setColour (colour.withMultipliedAlpha (0.7f));
-                g.fillRoundedRectangle (bar.withWidth (juce::jmax (bar.getHeight(), bar.getWidth() * level)), radius);
+                g.setColour (colour.withMultipliedAlpha (0.6f));
+                g.fillRoundedRectangle (bar.reduced (1.0f * s).withWidth (juce::jmax (2.0f * s, (bar.getWidth() - 2.0f * s) * level)),
+                                        radius);
             }
-            g.setColour (level > 0.0f ? colour : Palette::hairline.brighter (0.4f));
-            g.drawRoundedRectangle (bar, radius, juce::jmax (1.0f, s));
 
             g.setFont (Fonts::mono (8.0f * s));
-            g.setColour (level > 0.0f ? Palette::textStrong : Palette::textDimmer);
+            g.setColour (level > 0.0f ? t.keyLegend : t.switchIdle);
             g.drawText (level > 0.0f ? juce::String (juce::roundToInt (level * 100.0f)) + "%" : juce::String ("off"),
                         bar, juce::Justification::centred, false);
         }

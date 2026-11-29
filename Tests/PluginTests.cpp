@@ -404,13 +404,14 @@ void testEditor()
     check (approx (param (p, "outputTrim"), 2.0f, 0.05f), "moving the Output slider sets Output Trim");
     check (approx (param (p, "reverbDepth"), 0.9f, 1.0e-3f), "turning a depth knob sets its depth");
 
-    // The knob itself must visibly track Amount (ring arc, pointer, readout).
+    // The knob itself must visibly track Amount (its pointer and readout: a
+    // rack knob has no lit ring).
     setParam (p, "amount", 0.0f);
     pumpMessages (60);
     const auto knobAtZero = render (*knob);
     setParam (p, "amount", 1.0f);
     pumpMessages (60);
-    check (pixelsChanged (knobAtZero, render (*knob)) > 200, "the Amount knob redraws when Amount changes");
+    check (pixelsChanged (knobAtZero, render (*knob)) > 120, "the Amount knob redraws when Amount changes");
 
     auto* button = findChild<juce::TextButton> (*editor);
     auto* curve  = findChild<BuildUpCurve> (*editor);

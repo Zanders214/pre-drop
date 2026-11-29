@@ -17,14 +17,14 @@ class SettingKnob : public juce::Component
 public:
     SettingKnob (juce::AudioProcessorValueTreeState& state, EffectSettings::Id settingId,
                  juce::Colour colour, juce::LookAndFeel& knobs, const juce::String& tooltip)
-        : id (settingId), valueColour (colour)
+        : id (settingId)
     {
         knob.setSliderStyle (juce::Slider::RotaryVerticalDrag);
         knob.setRotaryParameters (juce::degreesToRadians (225.0f), juce::degreesToRadians (495.0f), true);
         knob.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
         knob.setColour (juce::Slider::rotarySliderFillColourId, colour);
         knob.setLookAndFeel (&knobs);
-        knob.setPaintingIsUnclipped (true);   // its glow, which reaches past this component too
+        knob.setPaintingIsUnclipped (true);   // its shadow, which reaches past this component too
         knob.setTooltip (tooltip);
         const auto& spec = EffectSettings::specs[(size_t) id];
         attachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (state, spec.id, knob);
@@ -50,10 +50,10 @@ public:
         const float s = uiScale;
         const auto text = getLocalBounds().toFloat().withTop ((float) knob.getBottom() + 2.0f * s);
         g.setFont (Fonts::sans (9.0f * s, true, 0.08f));
-        g.setColour (Palette::textMid);
+        g.setColour (Palette::textMid());
         g.drawText (EffectSettings::specs[(size_t) id].label, text.withHeight (11.0f * s), juce::Justification::centredTop, false);
         g.setFont (Fonts::mono (9.5f * s));
-        g.setColour (valueColour);
+        g.setColour (Palette::textDim());
         g.drawText (valueText(), text.withTrimmedTop (11.0f * s).withHeight (12.0f * s), juce::Justification::centredTop, false);
     }
 
@@ -67,7 +67,6 @@ private:
     EffectSettings::Id id;
     juce::Slider knob;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attachment;
-    juce::Colour valueColour;
     float uiScale = 1.0f;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SettingKnob)
