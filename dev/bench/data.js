@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796002148541,
+  "lastUpdate": 1796033029491,
   "repoUrl": "https://github.com/Zanders214/pre-drop",
   "entries": {
     "ZandersPreDrop DSP": [
@@ -781,6 +781,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "DSP load @48k/512",
             "value": 0.51,
+            "unit": "%"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "152227414+Zanders214@users.noreply.github.com",
+            "name": "Dennis Zanders",
+            "username": "Zanders214"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0bbb62b361936062f78498a4f38eed0f08cbfef2",
+          "message": "Merge pull request #27 from Zanders214/claude/faster-process-block\n\nMake PreDrop's audio processing about 19% faster",
+          "timestamp": "2026-11-30T11:00:37+01:00",
+          "tree_id": "b928d08e7009a1406eef7e2478dab3e71663ac58",
+          "url": "https://github.com/Zanders214/pre-drop/commit/0bbb62b361936062f78498a4f38eed0f08cbfef2"
+        },
+        "date": 1796033029226,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "processBlock",
+            "value": 31768.734,
+            "unit": "ns/block"
+          },
+          {
+            "name": "DSP load @48k/512",
+            "value": 0.298,
             "unit": "%"
           }
         ]
