@@ -489,17 +489,30 @@ private:
                 buffers.reverb.copyFrom (ch, 0, buffer, ch, 0, numSamples);
         }
 
-        // PRE-DELAY: the send reaches the room that much later.
-        for (int n = 0; n < numSamples; ++n)
+        // PRE-DELAY: the send reaches the room that much later. At 0 ms (the
+        // default) the line would hand each sample straight back, so it's
+        // skipped, and starts from silence when it's next turned up.
+        if (sm.preDelay.isSmoothing() || sm.preDelay.getTargetValue() > 0.0f)
         {
-            if (sm.preDelay.isSmoothing())
-                preDelay.line.setDelay (sm.preDelay.getNextValue());
-            for (int ch = 0; ch < reverbChannels; ++ch)
+            if (! preDelay.running)
+                preDelay.line.reset();
+            preDelay.running = true;
+
+            for (int n = 0; n < numSamples; ++n)
             {
-                auto* send = buffers.reverb.getWritePointer (ch);
-                preDelay.line.pushSample (ch, send[n]);
-                send[n] = preDelay.line.popSample (ch);
+                if (sm.preDelay.isSmoothing())
+                    preDelay.line.setDelay (sm.preDelay.getNextValue());
+                for (int ch = 0; ch < reverbChannels; ++ch)
+                {
+                    auto* send = buffers.reverb.getWritePointer (ch);
+                    preDelay.line.pushSample (ch, send[n]);
+                    send[n] = preDelay.line.popSample (ch);
+                }
             }
+        }
+        else
+        {
+            preDelay.running = false;
         }
 
         juce::dsp::AudioBlock<float> block (buffers.reverb);
@@ -673,6 +686,7 @@ private:
     struct PreDelay
     {
         juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> line;
+        bool running = false;   // false while it sits at 0 ms and is skipped
     };
     PreDelay preDelay;
 
