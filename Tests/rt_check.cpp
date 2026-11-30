@@ -11,6 +11,24 @@
 #include <cmath>
 #include <cstdio>
 
+// A playing transport at 120 BPM, so the engine follows the host's position
+// (and the run below can skip a stretch, as a host does through silence).
+struct RtPlayHead : juce::AudioPlayHead
+{
+    double ppq = 0.0;
+
+    juce::Optional<PositionInfo> getPosition() const override
+    {
+        PositionInfo info;
+        info.setTimeInSamples (0);
+        info.setIsPlaying (true);
+        info.setBpm (120.0);
+        info.setPpqPosition (ppq);
+        info.setTimeSignature (juce::AudioPlayHead::TimeSignature { 4, 4 });
+        return info;
+    }
+};
+
 int main()
 {
     juce::ScopedJuceInitialiser_GUI init;
@@ -36,6 +54,10 @@ int main()
 
     // Drive the build-up macro to 100% so HPF + reverb + delay + riser all run.
     *proc.getState().getRawParameterValue ("amount") = 1.0f;
+
+    RtPlayHead playHead;
+    for (auto* p : { &proc, &track, &fxReturn })
+        p->setPlayHead (&playHead);
 
     juce::AudioBuffer<float> buffer (2, bs);
     const int   blocks = (int) (sr / bs) * 2;          // ~2 s of callbacks
@@ -73,6 +95,10 @@ int main()
             }
         }
 
+        // A quarter of the way in, the host skips 8 s (as it does through
+        // silence), so the engine's pick-up-from-silence path runs too.
+        playHead.ppq = (b + (b >= blocks / 4 ? (int) (8.0 * sr) / bs : 0)) * bs * 2.0 / sr;
+
         // Fill with a sine so the DSP actually has signal to chew on.
         for (int n = 0; n < bs; ++n)
         {
@@ -92,8 +118,11 @@ int main()
         fxReturn.processBlock (returnBuffer, midi);     // the wet-only return path
     }
 
+    for (auto* p : { &proc, &track, &fxReturn })
+        p->setPlayHead (nullptr);
     riserFile.deleteFile();
     std::printf ("PASS: %d blocks on a main, a linked track and a return (noise riser, then a sample riser\n"
-                 "      with the track and return applying the effects), no RT-safety violations\n", blocks);
+                 "      with the track and return applying the effects, and a stretch the host skipped),\n"
+                 "      no RT-safety violations\n", blocks);
     return 0;
 }

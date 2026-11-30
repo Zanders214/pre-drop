@@ -2104,6 +2104,55 @@ void testDownlifterLinked()
     }
 }
 
+// A host that stops calling the plug-in through silence (Logic, Cubase and
+// others do, once the reported tail has passed) while Amount is automated
+// slowly down after a build-up, and calls again when another track plays.
+// Then PreDrop picks up from silence at the new Amount: no downlifter (that
+// was no drop), and no burst of the old ramps and tails.
+void testHostSkipsSilence()
+{
+    std::printf ("A host that skips the silence:\n");
+    for (const bool dropOn : { true, false })
+    {
+        PreDropAudioProcessor p;
+        BarPlayHead playHead;
+        p.setPlayHead (&playHead);
+        p.prepareToPlay (48000.0, 512);
+        setParam (p, "dropOn", dropOn ? 1.0f : 0.0f);
+
+        juce::MidiBuffer midi;
+        constexpr int block = 512;
+        const int build = 4 * 48000 / block, fall = 16 * 48000 / block, tail = 4 * 48000 / block;
+        float worst = 0.0f;
+        for (int b = 0; b < build + fall + 100; ++b)
+        {
+            float amount = (float) (b + 1) / (float) build;
+            if (b >= build)
+                amount = std::max (0.0f, 1.0f - (float) (b - build + 1) / (float) (fall - 50));
+            setParam (p, "amount", std::min (amount, 1.0f));
+            playHead.ppq = b * block * 2.0 / 48000.0;   // 120 BPM
+
+            const bool silent = b >= build && b < build + fall;
+            juce::AudioBuffer<float> input (2, block);
+            for (int ch = 0; ch < 2; ++ch)
+                for (int n = 0; n < block; ++n)
+                    input.setSample (ch, n, silent ? 0.0f : 0.3f * std::sin (0.0144f * (float) (b * block + n)));
+            if (silent && b >= build + tail)
+                continue;   // the host skips us
+
+            auto buffer = input;
+            p.processBlock (buffer, midi);
+            if (b >= build + fall)
+                for (int n = 0; n < block; ++n)
+                    worst = std::max (worst, std::abs (buffer.getSample (0, n) - input.getSample (0, n)));
+        }
+        p.setPlayHead (nullptr);
+        check (worst == 0.0f, std::string ("downlifter ") + (dropOn ? "on" : "off")
+                                  + ": signal back after the skipped fall plays through untouched (off by "
+                                  + std::to_string (worst) + ")");
+    }
+}
+
 } // namespace
 
 int main()
@@ -2128,6 +2177,7 @@ int main()
     testEffectViews();
     testDownlifterView();
     testDownlifterLinked();
+    testHostSkipsSilence();
     testPresets();
     testFactoryPresets();
     testLinkHub();
