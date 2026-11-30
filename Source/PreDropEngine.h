@@ -237,17 +237,17 @@ public:
         for (int ch = 0; ch < channels; ++ch)
             buffers.dry.copyFrom (ch, 0, buffer, ch, 0, numSamples);
 
-        applySettings();
-
         // A host that stopped calling us through a stretch of silence (Logic,
         // Cubase, Studio One and others do, to save CPU) leaves everything as
         // it was before: an Amount that has since been turned down slowly
         // would read as a drop, and the old ramps and tails would burst in.
-        // Pick up where the host is instead, from silence.
+        // Pick up where the host is instead, from silence. Before the
+        // settings are applied, as reset() clears the delay's TONE too.
         const bool resumed = hostSkippedAhead (numSamples);
         if (resumed)
             reset();
 
+        applySettings();
         release.update (controls.amount, controls.depths, controls.settings, transport, sr, numSamples);
         riser.setDownlifting (release.isActive());
         setTargets();

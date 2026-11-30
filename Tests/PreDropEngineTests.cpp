@@ -1420,6 +1420,46 @@ void testHostSkipsSilence()
         check (std::abs (skip.rmsDiff - ref.rmsDiff) < 0.1f * ref.rmsDiff && skip.maxDiff < 1.2f * ref.maxDiff,
                "and at 5% it picks up as if it had run all along");
     }
+
+    // A dark TONE in the delay's repeats holds from the first block back.
+    {
+        EffectSettings dark;
+        dark.set (EffectSettings::Id::delaySync, 0.0f);
+        dark.set (EffectSettings::Id::delayTime, 10.0f);
+        dark.set (EffectSettings::Id::delayTone, 500.0f);
+        const auto makeEngine = [&]
+        {
+            auto e = std::make_unique<PreDropEngine>();
+            e->setEffectSettings (dark);
+            e->setReverbDepth (0.0f);
+            e->setRiserDepth (0.0f);
+            e->setAmount (0.6f);
+            return e;
+        };
+        auto resumed = makeEngine();
+        resumed->prepare (48000.0, 2, 1024);
+        juce::AudioBuffer<float> buffer (2, 1024);
+        for (int b = 0; b < 40; ++b)
+        {
+            resumed->setTransport ({ true, 120.0, b * 1024 * 2.0 / 48000.0, 0.0, 4.0 });
+            buffer = makeSine (48000.0, 3000.0, 1024);
+            resumed->process (buffer);
+        }
+        resumed->setTransport ({ true, 120.0, 40.0, 0.0, 4.0 });   // the host skipped ahead
+        auto fresh = makeEngine();
+        fresh->setTransport ({ true, 120.0, 40.0, 0.0, 4.0 });
+        fresh->prepare (48000.0, 2, 1024);
+
+        auto a = makeSine (48000.0, 3000.0, 1024);
+        auto b = a;
+        resumed->process (a);
+        fresh->process (b);
+        float diff = 0.0f;
+        for (int n = 0; n < 1024; ++n)
+            diff = std::max (diff, std::abs (a.getSample (0, n) - b.getSample (0, n)));
+        check (diff < 1.0e-5f, "the first block back keeps the delay's TONE (off from a fresh start by "
+                                   + std::to_string (diff) + ")");
+    }
 }
 
 } // namespace
