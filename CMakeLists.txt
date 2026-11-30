@@ -27,12 +27,28 @@ else()
     FetchContent_MakeAvailable(JUCE)
 endif()
 
+# Signalsmith Stretch (MIT): time-stretches a riser sample to the project's
+# tempo while keeping its pitch. Header-only; it pulls in Signalsmith Linear.
+include(FetchContent)
+FetchContent_Declare(signalsmith-stretch
+    GIT_REPOSITORY https://github.com/Signalsmith-Audio/signalsmith-stretch.git
+    GIT_TAG        1.4.0
+    GIT_SHALLOW    TRUE
+    GIT_SUBMODULES ""   # only its command-line tool uses the submodule
+    SYSTEM)             # its headers don't get our warning flags
+FetchContent_MakeAvailable(signalsmith-stretch)
+
+set(PREDROP_FORMATS VST3 AU Standalone)
+if(APPLE OR WIN32)
+    list(APPEND PREDROP_FORMATS AAX)
+endif()
+
 juce_add_plugin(PreDrop
     COMPANY_NAME                "ZandersAudio"
     BUNDLE_ID                   com.zandersaudio.predrop
     PLUGIN_MANUFACTURER_CODE    Zand
     PLUGIN_CODE                 Pdrp
-    FORMATS                     VST3 AU Standalone
+    FORMATS                     ${PREDROP_FORMATS}
     PRODUCT_NAME                "ZandersPreDrop"
     IS_SYNTH                    FALSE
     NEEDS_MIDI_INPUT            FALSE
@@ -41,7 +57,10 @@ juce_add_plugin(PreDrop
     EDITOR_WANTS_KEYBOARD_FOCUS FALSE
     COPY_PLUGIN_AFTER_BUILD     FALSE
     VST3_CATEGORIES             Fx Filter
-    AU_MAIN_TYPE                kAudioUnitType_Effect)
+    AU_MAIN_TYPE                kAudioUnitType_Effect
+    AAX_IDENTIFIER              com.zandersaudio.predrop
+    AAX_CATEGORY                AAX_ePlugInCategory_Effect
+    DISABLE_AAX_MULTI_MONO      TRUE)
 
 juce_generate_juce_header(PreDrop)
 
@@ -52,19 +71,30 @@ juce_generate_juce_header(PreDrop)
 set(PREDROP_APP_SOURCES
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
-    Source/PreDropLookAndFeel.cpp)
+    Source/EffectPlugins.cpp
+    Source/RiserSource.cpp
+    Source/TrackLink.cpp
+    Source/PresetManager.cpp
+    Source/Zanders/ZandersTheme.cpp
+    Source/Zanders/ZandersLookAndFeel.cpp)
 
 target_sources(PreDrop PRIVATE ${PREDROP_APP_SOURCES})
 
+# PreDrop can host VST3 effects in its reverb / delay slots.
+set(PREDROP_HOSTING_DEFINITIONS JUCE_PLUGINHOST_VST3=1)
+
 target_compile_definitions(PreDrop
     PUBLIC
+        ${PREDROP_HOSTING_DEFINITIONS}
         JUCE_WEB_BROWSER=0
         JUCE_USE_CURL=0
         JUCE_VST3_CAN_REPLACE_VST2=0
-        JUCE_DISPLAY_SPLASH_SCREEN=0)
+        JUCE_DISPLAY_SPLASH_SCREEN=0
+        JucePlugin_AAXDisableAudioSuite=1)
 
 target_link_libraries(PreDrop
     PRIVATE
+        signalsmith-stretch
         juce::juce_audio_utils
         juce::juce_dsp
     PUBLIC
@@ -120,6 +150,43 @@ if(PREDROP_BUILD_TESTS)
     endif()
 
     add_test(NAME PreDropVisualModel COMMAND PreDropVisualModelTests)
+
+    # Host-facing wrapper + editor: the real processor and UI, rendered offscreen.
+    # Built from the same translation units as the plugin, like rt_check below.
+    juce_add_console_app(PreDropPluginTests PRODUCT_NAME "PreDropPluginTests")
+    juce_generate_juce_header(PreDropPluginTests)
+    target_sources(PreDropPluginTests PRIVATE Tests/PluginTests.cpp ${PREDROP_APP_SOURCES})
+    target_include_directories(PreDropPluginTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Source)
+    target_compile_definitions(PreDropPluginTests PRIVATE
+        ${PREDROP_HOSTING_DEFINITIONS}
+        JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
+        JUCE_MODAL_LOOPS_PERMITTED=1        # lets the test pump the message loop
+        JucePlugin_Name="ZandersPreDrop"
+        # PreDrop's own VST3, hosted as a stand-in effect plug-in by the tests.
+        PREDROP_TEST_VST3="$<GENEX_EVAL:$<TARGET_PROPERTY:PreDrop_VST3,JUCE_PLUGIN_ARTEFACT_FILE>>")
+    add_dependencies(PreDropPluginTests PreDrop_VST3)
+    target_link_libraries(PreDropPluginTests PRIVATE
+        signalsmith-stretch
+        juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags)
+
+    if(PREDROP_ENABLE_COVERAGE AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(PreDropPluginTests PRIVATE --coverage -O0 -g)
+        target_link_options(PreDropPluginTests PRIVATE --coverage)
+    endif()
+
+    # JUCE's GUI layer needs an X display on Linux; CI has no screen, so run the
+    # editor tests inside a virtual one when xvfb-run is available.
+    set(PREDROP_GUI_TEST_LAUNCHER "")
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        find_program(XVFB_RUN xvfb-run)
+        if(XVFB_RUN)
+            set(PREDROP_GUI_TEST_LAUNCHER ${XVFB_RUN} -a)
+        endif()
+    endif()
+    add_test(NAME PreDropPlugin COMMAND ${PREDROP_GUI_TEST_LAUNCHER} $<TARGET_FILE:PreDropPluginTests>)
 endif()
 
 # ---------------------------------------------------------------------------
@@ -136,12 +203,14 @@ if(PREDROP_RT_SANITIZE)
     target_sources(rt_check PRIVATE Tests/rt_check.cpp ${PREDROP_APP_SOURCES})
     target_include_directories(rt_check PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Source)
     target_compile_definitions(rt_check PRIVATE
+        ${PREDROP_HOSTING_DEFINITIONS}
         JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
         JucePlugin_Name="ZandersPreDrop"
         "PREDROP_RT_NONBLOCKING=[[clang::nonblocking]]")   # CMake passes brackets fine inside quotes
     target_compile_options(rt_check PRIVATE -fsanitize=realtime)
     target_link_options   (rt_check PRIVATE -fsanitize=realtime)
     target_link_libraries(rt_check PRIVATE
+        signalsmith-stretch
         juce::juce_audio_utils
         juce::juce_dsp
         juce::juce_recommended_config_flags
@@ -169,11 +238,14 @@ if(PREDROP_BUILD_BENCH)
         ${CMAKE_CURRENT_SOURCE_DIR}/Source
         ${nanobench_SOURCE_DIR}/src/include)   # we define ANKERL_NANOBENCH_IMPLEMENT ourselves
     target_compile_definitions(perf_bench PRIVATE
+        ${PREDROP_HOSTING_DEFINITIONS}
         JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
         JucePlugin_Name="ZandersPreDrop")
     target_link_libraries(perf_bench PRIVATE
+        signalsmith-stretch
         juce::juce_audio_utils
         juce::juce_dsp
         juce::juce_recommended_config_flags
+        juce::juce_recommended_lto_flags      # built as the plug-in is, so it measures what ships
         juce::juce_recommended_warning_flags)
 endif()

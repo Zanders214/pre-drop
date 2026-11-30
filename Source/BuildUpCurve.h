@@ -2,17 +2,20 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <array>
 
 #include "PreDropTheme.h"
+#include "Zanders/ZandersDraw.h"
 #include "PreDropVisualModel.h"
 
 /**
-    The build-up energy histogram.
+    The build-up curve, as an LED meter (Zanders Plugins Designs).
 
-    Paints a 44-bar curve of the composite build-up energy, lighting the bars up
-    to the current Amount with the cyan->violet->pink->amber spectrum and leaving
-    the rest idle, plus a glowing play-head cursor, the "tension NN%" readout, and
-    the 0/25/50/75/100 axis. Horizontal drag/click is a second handle on the same
+    Thirty columns of LED segments, each as tall as the build-up energy at its
+    position, lit up to the current Amount (green, then amber past 60%, red
+    past 85%); the unlit ones stay faintly visible, so the curve always shows.
+    Above it BUILD-UP and the TENSION NN% readout; below, the 0/25/50/75/100
+    axis. Horizontal drag/click is a second handle on the same
     Amount parameter, so the curve both displays and edits the macro.
 */
 class BuildUpCurve : public juce::Component
@@ -32,68 +35,65 @@ public:
     {
         using namespace PreDrop;
 
+        const auto& t = Zanders::theme();
         const float a = amountValue != nullptr ? amountValue->load() : 0.0f;
         const float s = uiScale;
         auto b = getLocalBounds().toFloat();
 
         // --- label row ------------------------------------------------------
-        auto labelRow = b.removeFromTop (14.0f * s);
-        g.setFont (Fonts::sans (10.0f * s, false, 0.1f));
-        g.setColour (Palette::textDimmer);
-        g.drawText ("BUILD-UP CURVE", labelRow, juce::Justification::centredLeft, false);
+        const auto labelRow = b.removeFromTop (14.0f * s);
+        g.setFont (Fonts::sans (11.0f * s, true, 0.16f));   // legend-section
+        Zanders::Draw::engravedText (g, "BUILD-UP", labelRow, juce::Justification::centredLeft, t.ink.regular, t, s);
+        g.setFont (Fonts::mono (10.0f * s));                // readout
+        Zanders::Draw::engravedText (g, "TENSION " + Format::percent (PreDropVisualModel::energyAt (a)),
+                                     labelRow, juce::Justification::centredRight, t.ink.muted, t, s);
 
-        g.setFont (Fonts::mono (10.0f * s));
-        g.setColour (Palette::amber);
-        g.drawText ("tension " + Format::percent (PreDropVisualModel::energyAt (a)),
-                    labelRow, juce::Justification::centredRight, false);
+        // --- the meter window -------------------------------------------------
+        b.removeFromTop (6.0f * s);
+        const auto window = b.removeFromTop (76.0f * s);
+        Zanders::Draw::recess (g, window, 4.0f * s, t.cut.meterWindow, t, s, Zanders::Draw::CutStyle::meter);
 
-        b.removeFromTop (9.0f * s);
-        const auto barsRect = b.removeFromTop (84.0f * s);
-        b.removeFromTop (7.0f * s);
-        const auto axisRow = b.removeFromTop (12.0f * s);
-
-        // --- bars -----------------------------------------------------------
-        const int   N    = 44;
-        const float gap  = 2.0f * s;
-        const float barW = (barsRect.getWidth() - gap * (float) (N - 1)) / (float) N;
+        // 30 columns of LED segments, as tall as the curve at their position,
+        // lit up to the current Amount; the unlit ones still show the scale.
+        const auto  cols    = columnsRect();
+        const int   N       = 30;
+        const float gap     = 2.0f * s;
+        const float colW    = (cols.getWidth() - gap * (float) (N - 1)) / (float) N;
+        const float segH    = 3.0f * s;
+        const float segStep = 5.0f * s;
 
         for (int i = 0; i < N; ++i)
         {
             const float x      = (float) i / (float) (N - 1);
-            const float energy = PreDropVisualModel::energyAt (x);
-            const float hFrac  = (6.0f + energy * 94.0f) / 100.0f;
-            const float barH   = barsRect.getHeight() * hFrac;
-            const float bx     = barsRect.getX() + (float) i * (barW + gap);
+            const float height = cols.getHeight() * (6.0f + PreDropVisualModel::energyAt (x) * 94.0f) / 100.0f;
+            const float cx     = cols.getX() + (float) i * (colW + gap);
+            const bool  lit    = x <= a + 1.0e-6f;
 
-            const bool lit = x <= a + 1.0e-6f;
-            g.setColour (lit ? ColourMath::spectrum (x) : Palette::idleBar);
+            juce::Colour colour;
+            if (x < 0.6f)       colour = lit ? t.meter.low  : t.meter.lowOff;
+            else if (x < 0.85f) colour = lit ? t.meter.mid  : t.meter.midOff;
+            else                colour = lit ? t.meter.high : t.meter.highOff;
 
-            // Round only the top corners (flat base sitting on the axis), matching
-            // the reference's `border-radius: 2px 2px 0 0`.
-            juce::Path bar;
-            bar.addRoundedRectangle (bx, barsRect.getBottom() - barH, barW, barH,
-                                     2.0f * s, 2.0f * s, true, true, false, false);
-            g.fillPath (bar);
+            const int segments = juce::jmax (1, (int) std::floor ((height + segStep - segH) / segStep));
+            juce::RectangleList<float> column;
+            for (int k = 0; k < segments; ++k)
+                column.addWithoutMerging ({ cx, cols.getBottom() - segH - (float) k * segStep, colW, segH });
+
+            if (lit)
+            {
+                // A 2 px glow in the LED's own colour.
+                g.setColour (colour.withAlpha (0.3f));
+                g.fillRect (column.getBounds().expanded (1.5f * s));
+            }
+            g.setColour (colour);
+            g.fillRectList (column);
         }
 
-        // --- play-head cursor ----------------------------------------------
-        const float cx   = barsRect.getX() + a * barsRect.getWidth();
-        const float cTop = barsRect.getY() - 4.0f * s;
-        const float cBot = barsRect.getBottom();
-
-        // 2px white play-head with a soft 8px glow (spec: 0 0 8px rgba(255,255,255,0.5)),
-        // drawn with the same DropShadow technique as the knob/chip dots.
-        juce::Path cursor;
-        cursor.addRectangle (cx - 1.0f * s, cTop, 2.0f * s, cBot - cTop);
-        juce::DropShadow (juce::Colours::white.withAlpha (0.5f), (int) juce::jmax (1.0f, 8.0f * s), {})
-            .drawForPath (g, cursor);
-        g.setColour (juce::Colours::white);
-        g.fillPath (cursor);
-
         // --- axis labels (space-between) -----------------------------------
-        g.setFont (Fonts::mono (9.0f * s));
-        g.setColour (Palette::textFaint);
-        const char* labels[5] = { "0", "25", "50", "75", "100" };
+        b.removeFromTop (4.0f * s);
+        const auto axisRow = b.removeFromTop (12.0f * s);
+        g.setFont (Fonts::mono (9.0f * s));   // readout-small
+        constexpr std::array<const char*, 5> labels { "0", "25", "50", "75", "100" };
         const float labelW = 30.0f * s;
         for (int k = 0; k < 5; ++k)
         {
@@ -102,8 +102,8 @@ public:
             float lx = anchor - labelW * 0.5f;
             if (k == 0) { just = juce::Justification::centredLeft;  lx = axisRow.getX(); }
             if (k == 4) { just = juce::Justification::centredRight; lx = axisRow.getRight() - labelW; }
-            g.drawText (labels[k], juce::Rectangle<float> (lx, axisRow.getY(), labelW, axisRow.getHeight()),
-                        just, false);
+            Zanders::Draw::engravedText (g, labels[(size_t) k], juce::Rectangle (lx, axisRow.getY(), labelW, axisRow.getHeight()),
+                                         just, t.ink.muted, t, s);
         }
     }
 
@@ -121,18 +121,20 @@ public:
     }
 
 private:
-    juce::Rectangle<float> barsRect() const
+    /** Where the meter's columns are: inside the window, under the label row. */
+    juce::Rectangle<float> columnsRect() const
     {
-        auto b = getLocalBounds().toFloat();
-        b.removeFromTop (14.0f * uiScale);
-        b.removeFromTop (9.0f * uiScale);
-        return b.removeFromTop (84.0f * uiScale);
+        const float s = uiScale;
+        return getLocalBounds().toFloat()
+                   .withTrimmedTop (20.0f * s).withHeight (76.0f * s)
+                   .withTrimmedLeft (8.0f * s).withTrimmedRight (8.0f * s)
+                   .withTrimmedTop (7.0f * s).withTrimmedBottom (6.0f * s);
     }
 
     void setAmountFromMouse (const juce::MouseEvent& e)
     {
         if (amountParam == nullptr) return;
-        const auto rect = barsRect();
+        const auto rect = columnsRect();
         if (rect.getWidth() <= 0.0f) return;
         const float norm = juce::jlimit (0.0f, 1.0f, ((float) e.position.x - rect.getX()) / rect.getWidth());
         amountParam->setValueNotifyingHost (norm);
