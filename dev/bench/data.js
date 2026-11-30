@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796037478611,
+  "lastUpdate": 1796064401911,
   "repoUrl": "https://github.com/Zanders214/pre-drop",
   "entries": {
     "ZandersPreDrop DSP": [
@@ -917,6 +917,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "DSP load @48k/512",
             "value": 0.378,
+            "unit": "%"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "152227414+Zanders214@users.noreply.github.com",
+            "name": "Dennis Zanders",
+            "username": "Zanders214"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b9105f406a1ca79d7088b42db62da7f9195f12e2",
+          "message": "Merge pull request #31 from Zanders214/claude/user-manual\n\nAdd the PreDrop user manual",
+          "timestamp": "2026-11-30T19:43:05+01:00",
+          "tree_id": "aa31f7f78233a623de79626fe98fce5d00b0a4cb",
+          "url": "https://github.com/Zanders214/pre-drop/commit/b9105f406a1ca79d7088b42db62da7f9195f12e2"
+        },
+        "date": 1796064401292,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "processBlock",
+            "value": 40593.992,
+            "unit": "ns/block"
+          },
+          {
+            "name": "DSP load @48k/512",
+            "value": 0.381,
             "unit": "%"
           }
         ]
