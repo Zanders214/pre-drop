@@ -3,6 +3,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include "LinkHub.h"
+#include "RawParameters.h"
 
 /**
     TrackLink: one PreDrop instance's place in the link (see LinkHub).
@@ -66,6 +67,7 @@ private:
     void parameterChanged (const juce::String& parameterID, float newValue) override;
 
     juce::AudioProcessorValueTreeState& apvts;
+    RawParameters params { apvts };   // read on the audio thread: no lookups by name
 
     // One hub per process, shared by every PreDrop instance in it.
     juce::SharedResourcePointer<LinkHub> hub;

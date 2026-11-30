@@ -8,6 +8,7 @@
 #include "LinkHub.h"
 #include "PreDropEngine.h"
 #include "PresetManager.h"
+#include "RawParameters.h"
 #include "RiserSource.h"
 #include "TrackLink.h"
 
@@ -78,6 +79,7 @@ private:
     PreDropEngine::Transport readTransport() const;
 
     juce::AudioProcessorValueTreeState apvts;
+    RawParameters params { apvts };   // the audio thread reads the parameters through this
     PreDropEngine engine;
     RiserSource   riser { engine };
     EffectPlugins effectPlugins;

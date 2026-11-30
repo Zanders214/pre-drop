@@ -42,7 +42,7 @@ TrackLink::~TrackLink()
 
 TrackLink::Role TrackLink::getRole() const noexcept
 {
-    return (Role) juce::jlimit (0, 2, juce::roundToInt (apvts.getRawParameterValue (ParamID::role)->load()));
+    return (Role) juce::jlimit (0, 2, juce::roundToInt (params.role.get()));
 }
 
 void TrackLink::setRole (Role newRole)
@@ -89,13 +89,12 @@ void TrackLink::publishMainState() noexcept
         return;
 
     auto& main = hub->mainState();
-    const auto param = [this] (const char* id) { return apvts.getRawParameterValue (id)->load(); };
-    main.amount.store (param (ParamID::amount));
-    main.depths[(size_t) LinkHub::Effect::hpf].store    (param (ParamID::hpfDepth));
-    main.depths[(size_t) LinkHub::Effect::reverb].store (param (ParamID::reverbDepth));
-    main.depths[(size_t) LinkHub::Effect::delay].store  (param (ParamID::delayDepth));
+    main.amount.store (params.amount.get());
+    main.depths[(size_t) LinkHub::Effect::hpf].store    (params.hpfDepth.get());
+    main.depths[(size_t) LinkHub::Effect::reverb].store (params.reverbDepth.get());
+    main.depths[(size_t) LinkHub::Effect::delay].store  (params.delayDepth.get());
     for (size_t i = 0; i < main.settings.size(); ++i)
-        main.settings[i].store (param (EffectSettings::specs[i].id));
+        main.settings[i].store (params.setting (i));
 }
 
 juce::String TrackLink::getTrackName() const
@@ -126,7 +125,7 @@ void TrackLink::setHostTrackName (const juce::String& name)
 
 float TrackLink::getLinkLevel (LinkHub::Effect effect) const
 {
-    return apvts.getRawParameterValue (ParamID::trackLevel (effect))->load();
+    return params.trackLevel (effect);
 }
 
 void TrackLink::setLinkLevel (LinkHub::Effect effect, float level)

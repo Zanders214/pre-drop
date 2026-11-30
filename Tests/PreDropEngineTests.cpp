@@ -982,7 +982,9 @@ void testEffectSettingsSound()
     constexpr int block = 512;
 
     // An impulse through one effect, wet only: where its energy lands.
-    const auto impulse = [&] (const S& settings, bool delay, double bpm)
+    // An impulse through the reverb or the delay. With `before`, the engine
+    // first runs on those settings and then is switched to `settings`.
+    const auto impulse = [&] (const S& settings, bool delay, double bpm, const S* before = nullptr)
     {
         PreDropEngine engine;
         engine.setHpfDepth (0.0f);
@@ -990,12 +992,23 @@ void testEffectSettingsSound()
         engine.setReverbDepth (delay ? 0.0f : 0.5f);
         engine.setDelayDepth (delay ? 0.5f : 0.0f);
         engine.setAmount (1.0f);
-        engine.setEffectSettings (settings);
+        engine.setEffectSettings (before != nullptr ? *before : settings);
         engine.setWetOnly (true);
         engine.prepare (sr, 2, block);
         PreDropEngine::Transport transport;
         transport.bpm = bpm;
         engine.setTransport (transport);
+        if (before != nullptr)
+        {
+            juce::AudioBuffer<float> silence (2, block);
+            for (int b = 0; b < 100; ++b)
+            {
+                if (b == 50)
+                    engine.setEffectSettings (settings);   // then half a second to settle
+                silence.clear();
+                engine.process (silence);
+            }
+        }
 
         juce::AudioBuffer<float> out (2, block * 200);
         for (int b = 0; b < 200; ++b)
@@ -1053,6 +1066,12 @@ void testEffectSettingsSound()
     const auto delayed = impulse (gap, false, 100.0);
     const int onset = firstAbove (direct, 0, 1.0e-4f), later = firstAbove (delayed, 0, 1.0e-4f);
     check (onset >= 0 && std::abs ((later - onset) - (int) (0.1 * sr)) <= 4, "PRE-DELAY holds the tail back by its time");
+    const S none;
+    const auto turnedUp = impulse (gap, false, 100.0, &none);
+    check (std::abs ((firstAbove (turnedUp, 0, 1.0e-4f) - onset) - (int) (0.1 * sr)) <= 4,
+           "and does when it's turned up from 0 ms (skipped till then)");
+    const auto turnedDown = impulse (none, false, 100.0, &gap);
+    check (firstAbove (turnedDown, 0, 1.0e-4f) == onset, "turned back down to 0 ms, the tail starts at once again");
 
     // The high-pass: 24 dB cuts harder below the cutoff than 12 dB.
     const auto belowCutoff = [&] (const S& settings)

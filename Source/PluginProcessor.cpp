@@ -152,14 +152,12 @@ void PreDropAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
     for (int i = totalNumInputChannels; i < totalNumOutputChannels; ++i)
         buffer.clear (i, 0, buffer.getNumSamples());
 
-    const auto param = [this] (const char* id) { return apvts.getRawParameterValue (id)->load(); };
-
     // A RETURN outputs only the effects of what is sent to it: the dry signal
     // already reaches the mix through each track, so Mix is fixed at fully wet.
     const auto role = link.getRole();
     engine.setWetOnly      (role == Role::returnTrack);
-    engine.setMix          (role == Role::returnTrack ? 1.0f : param (ParamID::mix));
-    engine.setOutputTrimDb (param (ParamID::outputTrim));
+    engine.setMix          (role == Role::returnTrack ? 1.0f : params.mix.get());
+    engine.setOutputTrimDb (params.outputTrim.get());
 
     const auto& hub = link.getHub();
     if (role != Role::main)
@@ -172,12 +170,12 @@ void PreDropAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
         const bool active = hub.linkActive();
         const auto depth  = [&] (LinkHub::Effect e)
         {
-            return active ? main.depths[(size_t) e].load() * param (ParamID::trackLevel (e)) : 0.0f;
+            return active ? main.depths[(size_t) e].load() * params.trackLevel (e) : 0.0f;
         };
 
         // Like the riser, the downlifter's noise plays on the main; a track or
         // return lets its reverb and delay ring on through the drop.
-        auto settings = active ? main.effectSettings() : effectSettingsOf (apvts);
+        auto settings = active ? main.effectSettings() : params.effectSettings();
         settings.set (EffectSettings::Id::dropLevel, 0.0f);
 
         engine.setAmount      (active ? main.amount.load() : 0.0f);
@@ -195,12 +193,12 @@ void PreDropAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
         const bool tracksDoTheRest = link.isMain() && hub.linkActive();
         link.publishMainState();
 
-        engine.setAmount      (param (ParamID::amount));
-        engine.setEffectSettings (effectSettingsOf (apvts));
-        engine.setHpfDepth    (tracksDoTheRest ? 0.0f : param (ParamID::hpfDepth));
-        engine.setReverbDepth (tracksDoTheRest ? 0.0f : param (ParamID::reverbDepth));
-        engine.setDelayDepth  (tracksDoTheRest ? 0.0f : param (ParamID::delayDepth));
-        engine.setRiserDepth  (param (ParamID::riserDepth));
+        engine.setAmount      (params.amount.get());
+        engine.setEffectSettings (params.effectSettings());
+        engine.setHpfDepth    (tracksDoTheRest ? 0.0f : params.hpfDepth.get());
+        engine.setReverbDepth (tracksDoTheRest ? 0.0f : params.reverbDepth.get());
+        engine.setDelayDepth  (tracksDoTheRest ? 0.0f : params.delayDepth.get());
+        engine.setRiserDepth  (params.riserDepth.get());
     }
 
     // Where the host's transport is: a riser sample that follows the project
@@ -237,7 +235,7 @@ bool PreDropAudioProcessor::isMidiEffect() const         { return false; }
 double PreDropAudioProcessor::getTailLengthSeconds() const
 {
     constexpr double effectTails = 4.0;
-    const auto settings = effectSettingsOf (apvts);
+    const auto settings = params.effectSettings();
     if (! settings.isOn (EffectSettings::Id::dropOn))
         return effectTails;
 

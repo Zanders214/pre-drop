@@ -246,5 +246,6 @@ if(PREDROP_BUILD_BENCH)
         juce::juce_audio_utils
         juce::juce_dsp
         juce::juce_recommended_config_flags
+        juce::juce_recommended_lto_flags      # built as the plug-in is, so it measures what ships
         juce::juce_recommended_warning_flags)
 endif()
