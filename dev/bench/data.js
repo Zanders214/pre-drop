@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795982753105,
+  "lastUpdate": 1796002148541,
   "repoUrl": "https://github.com/Zanders214/pre-drop",
   "entries": {
     "ZandersPreDrop DSP": [
@@ -747,6 +747,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "DSP load @48k/512",
             "value": 0.427,
+            "unit": "%"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "152227414+Zanders214@users.noreply.github.com",
+            "name": "Dennis Zanders",
+            "username": "Zanders214"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "afd27749712dec8272cdf407cdae0ec327cdb9e9",
+          "message": "Merge pull request #26 from Zanders214/claude/downlifter-after-silence\n\nPick up from silence when the host skipped PreDrop through a quiet stretch",
+          "timestamp": "2026-11-30T02:28:12+01:00",
+          "tree_id": "f9085f6386b68fe9c66eec6c2c08b0e88d935068",
+          "url": "https://github.com/Zanders214/pre-drop/commit/afd27749712dec8272cdf407cdae0ec327cdb9e9"
+        },
+        "date": 1796002147724,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "processBlock",
+            "value": 54400.766,
+            "unit": "ns/block"
+          },
+          {
+            "name": "DSP load @48k/512",
+            "value": 0.51,
             "unit": "%"
           }
         ]
