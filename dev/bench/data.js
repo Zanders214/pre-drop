@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796037448126,
+  "lastUpdate": 1796037478611,
   "repoUrl": "https://github.com/Zanders214/pre-drop",
   "entries": {
     "ZandersPreDrop DSP": [
@@ -883,6 +883,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "DSP load @48k/512",
             "value": 0.325,
+            "unit": "%"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "152227414+Zanders214@users.noreply.github.com",
+            "name": "Dennis Zanders",
+            "username": "Zanders214"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f4d3c66179d840d55f970ad5975f0d940429df73",
+          "message": "Merge pull request #30 from Zanders214/dev\n\ndev to main",
+          "timestamp": "2026-11-30T12:14:52+01:00",
+          "tree_id": "caabecee8b82cb2b73e8d5f8106dd804e59e6a41",
+          "url": "https://github.com/Zanders214/pre-drop/commit/f4d3c66179d840d55f970ad5975f0d940429df73"
+        },
+        "date": 1796037478268,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "processBlock",
+            "value": 40288.026,
+            "unit": "ns/block"
+          },
+          {
+            "name": "DSP load @48k/512",
+            "value": 0.378,
             "unit": "%"
           }
         ]
