@@ -7,6 +7,11 @@ A one-knob "build-up" effect plugin for DAWs (VST3 / AU / AAX / Standalone), bui
 single macro: as **Amount** rises, the plugin cuts the low end, swells reverb, washes
 the signal out with delay, and lifts a filtered-noise riser underneath, all together.
 
+The user manual is [`docs/manual/index.html`](docs/manual/index.html): open it in a
+browser. It covers installing, every control with its range and default, the riser,
+the downlifter, linking tracks, presets and troubleshooting. When you change a
+control or a default, update the manual in the same pull request.
+
 ```
 Amount  0% ............................................. 100%
 HPF     |===================================================|  cut low end

@@ -1,0 +1,773 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PreDrop User Manual</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+/* Layout: the page is a rack; each chapter is a faceplate screwed into it, with a contents rail on the left. */
+:root {
+  --rack: #2b2d31; --rack-rail: #3a3d42; --rack-ink: #d9dce0; --rack-ink-muted: #a3a9b1;
+  --plate-top: #dcdfe3; --plate-mid: #c6cacf; --plate-bottom: #b4b8be; --plate-edge: #8f9399;
+  --brush-light: rgba(255,255,255,0.06); --brush-dark: rgba(0,0,0,0.035);
+  --bevel-light: rgba(255,255,255,0.6); --groove-line: rgba(0,0,0,0.18);
+  --ink-strong: #1d1f23; --ink: #26292e; --ink-muted: #3d4148; --brand-red: #9e2a18;
+  --key-top: #3d3f44; --key-bottom: #1c1d20; --key-edge: #0d0e10; --key-legend: #efe9d6;
+  --window: #1b1c1f; --meter-window: #131416;
+  --screw-hi: #f6f7f8; --screw-mid: #9a9ea4; --screw-lo: #63676c; --screw-slot: #4b4e53;
+  --led-socket: #2a2b2e; --led-green: #39d353; --led-blue: #3fa9ff; --led-red: #ff4a3a; --led-amber: #ffb020; --led-status: #5cff6e;
+  --meter-low: #46e05a; --meter-mid: #ffbf2e; --meter-high: #ff4936;
+  --meter-low-off: #1f3322; --meter-mid-off: #3a3120; --meter-high-off: #3a2220;
+  --shadow-key: inset 0 1px 0 rgba(255,255,255,0.14), 0 1px 0 rgba(255,255,255,0.6), 0 2px 3px rgba(0,0,0,0.3);
+  --shadow-recess: inset 0 1px 3px rgba(0,0,0,0.9), 0 1px 0 rgba(255,255,255,0.6);
+  --shadow-meter: inset 0 2px 6px rgba(0,0,0,0.85), 0 1px 0 rgba(255,255,255,0.65);
+  --shadow-engrave: 0 1px 0 rgba(255,255,255,0.55);
+  --shadow-unit: 0 1px 0 rgba(255,255,255,0.08), 0 10px 24px rgba(0,0,0,0.45);
+
+  --font-legend: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --font-body: "Barlow", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --rack: #0b0c0d; --rack-rail: #1a1b1e; --rack-ink: #d9dce0; --rack-ink-muted: #9aa0a8;
+    --plate-top: #2e3034; --plate-mid: #1f2124; --plate-bottom: #17181b; --plate-edge: #0b0c0d;
+    --brush-light: rgba(255,255,255,0.025); --brush-dark: rgba(0,0,0,0.12);
+    --bevel-light: rgba(255,255,255,0.07); --groove-line: rgba(0,0,0,0.55);
+    --ink-strong: #eef0f2; --ink: #d9dce0; --ink-muted: #9aa0a8; --brand-red: #ff6a52;
+    --key-top: #4b4e54; --key-bottom: #2a2c30; --key-edge: #060708;
+    --window: #0c0d0e; --meter-window: #0a0b0c;
+    --screw-hi: #a3a7ad; --screw-mid: #55585d; --screw-lo: #2a2c2f; --screw-slot: #18191b;
+    --led-socket: #0b0c0d;
+    --meter-low-off: #18261a; --meter-mid-off: #2b2518; --meter-high-off: #2b1a18;
+    --shadow-key: inset 0 1px 0 rgba(255,255,255,0.18), 0 1px 0 rgba(255,255,255,0.06), 0 2px 4px rgba(0,0,0,0.6);
+    --shadow-recess: inset 0 1px 3px rgba(0,0,0,0.95), 0 1px 0 rgba(255,255,255,0.08);
+    --shadow-meter: inset 0 2px 6px rgba(0,0,0,0.95), 0 1px 0 rgba(255,255,255,0.07);
+    --shadow-engrave: 0 -1px 0 rgba(0,0,0,0.6);
+    --shadow-unit: 0 0 0 1px rgba(255,255,255,0.04), 0 10px 24px rgba(0,0,0,0.7);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --rack: #0b0c0d; --rack-rail: #1a1b1e; --rack-ink: #d9dce0; --rack-ink-muted: #9aa0a8;
+  --plate-top: #2e3034; --plate-mid: #1f2124; --plate-bottom: #17181b; --plate-edge: #0b0c0d;
+  --brush-light: rgba(255,255,255,0.025); --brush-dark: rgba(0,0,0,0.12);
+  --bevel-light: rgba(255,255,255,0.07); --groove-line: rgba(0,0,0,0.55);
+  --ink-strong: #eef0f2; --ink: #d9dce0; --ink-muted: #9aa0a8; --brand-red: #ff6a52;
+  --key-top: #4b4e54; --key-bottom: #2a2c30; --key-edge: #060708;
+  --window: #0c0d0e; --meter-window: #0a0b0c;
+  --screw-hi: #a3a7ad; --screw-mid: #55585d; --screw-lo: #2a2c2f; --screw-slot: #18191b;
+  --led-socket: #0b0c0d;
+  --meter-low-off: #18261a; --meter-mid-off: #2b2518; --meter-high-off: #2b1a18;
+  --shadow-key: inset 0 1px 0 rgba(255,255,255,0.18), 0 1px 0 rgba(255,255,255,0.06), 0 2px 4px rgba(0,0,0,0.6);
+  --shadow-recess: inset 0 1px 3px rgba(0,0,0,0.95), 0 1px 0 rgba(255,255,255,0.08);
+  --shadow-meter: inset 0 2px 6px rgba(0,0,0,0.95), 0 1px 0 rgba(255,255,255,0.07);
+  --shadow-engrave: 0 -1px 0 rgba(0,0,0,0.6);
+  --shadow-unit: 0 0 0 1px rgba(255,255,255,0.04), 0 10px 24px rgba(0,0,0,0.7);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 24px; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+  margin: 0;
+  background:
+    repeating-linear-gradient(90deg, rgba(255,255,255,0.015) 0 1px, transparent 1px 3px),
+    var(--rack);
+  color: var(--ink);
+  font: 400 16px/1.6 var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+.page {
+  max-width: 1120px; margin: 0 auto;
+  padding-block: 40px 56px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.layout { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 36px; align-items: start; }
+main { display: grid; gap: 28px; min-width: 0; }
+
+/* ---- A faceplate (rack unit) ---------------------------------------- */
+.unit {
+  position: relative; min-width: 0;
+  background:
+    repeating-linear-gradient(180deg, var(--brush-light) 0 1px, var(--brush-dark) 1px 2px),
+    linear-gradient(180deg, var(--plate-top), var(--plate-mid) 55%, var(--plate-bottom));
+  border: 1px solid var(--plate-edge);
+  border-radius: 6px;
+  box-shadow: var(--shadow-unit);
+  padding: 34px 44px 38px;
+}
+.s {
+  position: absolute; width: 11px; height: 11px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, var(--screw-hi), var(--screw-mid) 55%, var(--screw-lo));
+  box-shadow: 0 1px 0 var(--bevel-light), inset 0 -1px 1px rgba(0,0,0,0.35);
+}
+.s::after {
+  content: ""; position: absolute; left: 1.5px; right: 1.5px; top: 4.5px; height: 2px;
+  background: var(--screw-slot); border-radius: 1px; transform: rotate(var(--r, 35deg));
+}
+.tl { top: 9px; left: 9px; } .tr { top: 9px; right: 9px; --r: -20deg; }
+.bl { bottom: 9px; left: 9px; --r: 70deg; } .br { bottom: 9px; right: 9px; --r: 10deg; }
+
+.unit-head { display: flex; align-items: baseline; gap: 14px; }
+.unit-num { font: 500 12px/1 var(--font-mono); color: var(--ink-muted); letter-spacing: 0.04em; }
+h2 {
+  margin: 0; font: 700 24px/1.15 var(--font-legend); letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--ink-strong); text-shadow: var(--shadow-engrave); text-wrap: balance;
+}
+h3 {
+  margin: 30px 0 10px; font: 700 15px/1.2 var(--font-legend); letter-spacing: 0.16em; text-transform: uppercase;
+  color: var(--ink-strong); text-shadow: var(--shadow-engrave);
+}
+.groove { height: 2px; margin: 14px 0 20px; border-top: 1px solid var(--groove-line); border-bottom: 1px solid var(--bevel-light); }
+
+.unit p, .unit li { max-width: 66ch; }
+.unit p { margin: 0 0 14px; }
+.unit p:last-child { margin-bottom: 0; }
+.lead { font-size: 18px; line-height: 1.55; color: var(--ink-strong); }
+.unit ul, .unit ol { margin: 0 0 14px; padding-left: 22px; }
+.unit li { margin: 4px 0; }
+.unit li::marker { color: var(--ink-muted); }
+.muted { color: var(--ink-muted); }
+
+/* What you see on the plug-in, as it looks there */
+.key {
+  display: inline-block; padding: 1px 7px 0; margin: 0 1px;
+  font: 600 12px/18px var(--font-legend); letter-spacing: 0.14em; text-transform: uppercase; white-space: nowrap;
+  color: var(--key-legend);
+  background: linear-gradient(180deg, var(--key-top), var(--key-bottom));
+  border: 1px solid var(--key-edge); border-radius: 3px; box-shadow: var(--shadow-key);
+  vertical-align: 1px;
+}
+.win {
+  display: inline-block; padding: 0 7px; margin: 0 1px;
+  font: 600 12px/19px var(--font-legend); letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap;
+  color: var(--key-legend); background: var(--window); border-radius: 2px; box-shadow: var(--shadow-recess);
+  vertical-align: 1px;
+}
+.win.amber { color: var(--led-amber); }
+.lg {
+  font-family: var(--font-legend); font-weight: 700; font-size: 1.05em; letter-spacing: 0.07em;
+  text-transform: uppercase; color: var(--ink-strong);
+}
+code, .mono { font: 500 0.86em/1.4 var(--font-mono); color: var(--ink-strong); overflow-wrap: anywhere; }
+
+/* Spec tables: engraved lines, legends left, readouts in mono */
+.table-wrap { overflow-x: auto; margin: 6px 0 16px; }
+table { width: 100%; border-collapse: collapse; font-size: 15px; }
+th {
+  text-align: left; padding: 0 14px 8px 0;
+  font: 600 12px/1.2 var(--font-legend); letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-muted);
+  border-bottom: 1px solid var(--groove-line);
+}
+td { padding: 11px 14px 11px 0; vertical-align: top; border-bottom: 1px solid var(--groove-line); border-top: 1px solid var(--bevel-light); }
+tr:last-child td { border-bottom: 0; }
+td.name {
+  font: 700 15px/1.35 var(--font-legend); letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--ink-strong); white-space: nowrap; text-shadow: var(--shadow-engrave);
+}
+td.range { font: 500 13px/1.5 var(--font-mono); color: var(--ink-muted); white-space: nowrap; }
+td.range.wrap { white-space: normal; min-width: 150px; }
+.spec td:last-child { min-width: 220px; }
+/* Every settings table shares its column edges, so the tables line up down the page. */
+.spec { table-layout: fixed; min-width: 560px; }
+.spec th:first-child { width: 24%; }
+.spec:has(th:nth-child(3)) th:nth-child(2) { width: 27%; }
+.spec td.range { white-space: normal; }
+.spec td.name { white-space: normal; }
+.paths td.range { white-space: normal; overflow-wrap: anywhere; min-width: 160px; }
+
+/* LEDs */
+.led {
+  display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none;
+  --c: var(--led-amber); --b: 1;
+  background: radial-gradient(circle at 40% 35%, #fff 0 1px, var(--c) 4px);
+  box-shadow: 0 0 calc(8px * var(--b)) color-mix(in srgb, var(--c) calc(var(--b) * 70%), transparent), 0 0 0 1px rgba(0,0,0,0.35);
+  opacity: calc(0.25 + 0.75 * var(--b));
+}
+.led.green { --c: var(--led-green); } .led.blue { --c: var(--led-blue); }
+.led.red { --c: var(--led-red); } .led.status { --c: var(--led-status); }
+
+/* ---- Faceplate opener ------------------------------------------------- */
+.hero { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 40px; align-items: center; padding-top: 40px; padding-bottom: 42px; }
+.wordmark { font: 700 34px/1 var(--font-legend); letter-spacing: 0.04em; margin: 0 0 14px; }
+.wordmark .z { color: var(--ink-strong); text-shadow: var(--shadow-engrave); }
+.wordmark .p { color: var(--brand-red); }
+.badge { margin-bottom: 18px; }
+.badge .win { font-size: 13px; line-height: 22px; padding: 0 10px; letter-spacing: 0.18em; }
+.hero h1 { margin: 0 0 14px; font: 700 40px/1.05 var(--font-legend); letter-spacing: 0.02em; color: var(--ink-strong); text-shadow: var(--shadow-engrave); text-wrap: balance; }
+
+.console { display: grid; gap: 12px; }
+.console-row { display: flex; justify-content: space-between; align-items: baseline; }
+.legend { font: 700 11px/14px var(--font-legend); letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink); text-shadow: var(--shadow-engrave); }
+.readout { font: 500 11px/14px var(--font-mono); color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+.meter {
+  height: 132px; padding: 8px; border-radius: 4px; background: var(--meter-window); box-shadow: var(--shadow-meter);
+  display: grid; grid-template-columns: repeat(30, 1fr); gap: 2px; align-items: end;
+  cursor: ew-resize; touch-action: none; user-select: none;
+}
+.meter:focus-visible { outline: 2px solid var(--led-amber); outline-offset: 3px; }
+.col {
+  border-radius: 1px;
+  -webkit-mask: repeating-linear-gradient(to top, #000 0 4px, transparent 4px 6px);
+  mask: repeating-linear-gradient(to top, #000 0 4px, transparent 4px 6px);
+}
+.axis { display: flex; justify-content: space-between; padding: 0 8px; }
+.strip {
+  display: grid; grid-template-columns: repeat(4, 1fr); padding: 10px 0;
+  border-top: 1px solid var(--groove-line); border-bottom: 1px solid var(--bevel-light);
+  box-shadow: inset 0 -1px 0 var(--groove-line), 0 -1px 0 var(--bevel-light);
+}
+.cell { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.cell .legend { font-size: 12px; letter-spacing: 0.08em; }
+.hint { font-size: 13px; color: var(--ink-muted); margin: 0; }
+
+/* ---- Effects at a glance ---------------------------------------------- */
+.four { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; margin-top: 4px; }
+.four > div { padding: 4px 18px 0; border-left: 1px solid var(--groove-line); box-shadow: inset 1px 0 0 var(--bevel-light); }
+.four > div:first-child { border-left: 0; box-shadow: none; padding-left: 0; }
+.four .legend { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-bottom: 6px; }
+.four p { font-size: 15px; line-height: 1.5; margin: 0; }
+
+/* ---- Steps ------------------------------------------------------------- */
+ol.steps { list-style: none; padding: 0; margin: 4px 0 18px; display: grid; gap: 14px; counter-reset: step; }
+ol.steps li { position: relative; padding-left: 44px; margin: 0; counter-increment: step; }
+ol.steps li::before {
+  content: counter(step);
+  position: absolute; left: 0; top: 1px;
+  display: grid; place-items: center; width: 26px; height: 22px;
+  font: 600 13px/1 var(--font-mono); color: var(--key-legend);
+  background: linear-gradient(180deg, var(--key-top), var(--key-bottom));
+  border: 1px solid var(--key-edge); border-radius: 3px; box-shadow: var(--shadow-key);
+}
+
+/* ---- Roles ------------------------------------------------------------- */
+.roles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 6px 0 18px; }
+.role {
+  padding: 16px 16px 14px; border-radius: 4px;
+  box-shadow: var(--shadow-recess); background: color-mix(in srgb, var(--plate-bottom) 70%, var(--groove-line));
+}
+.role .key { margin: 0 0 10px; display: inline-flex; align-items: center; gap: 7px; }
+.role .where { font: 600 12px/1.3 var(--font-legend); letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-muted); margin: 0 0 6px; }
+.role p { font-size: 15px; line-height: 1.5; margin: 0; }
+
+/* ---- Callout ------------------------------------------------------------ */
+.note { display: flex; gap: 12px; align-items: baseline; margin: 18px 0 0; padding: 12px 16px; border-radius: 4px; background: var(--window); box-shadow: var(--shadow-recess); color: var(--key-legend); font-size: 15px; }
+.note .led { transform: translateY(1px); }
+.note p { margin: 0; max-width: none; }
+.note .lg { color: var(--key-legend); }
+
+/* ---- Contents rail ------------------------------------------------------ */
+nav.rail { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 24px); }
+.rail-title { font: 700 12px/1 var(--font-legend); letter-spacing: 0.22em; text-transform: uppercase; color: var(--rack-ink-muted); margin: 6px 0 14px; }
+.rail ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.rail a {
+  display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 3px;
+  font: 600 14px/1.2 var(--font-legend); letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--rack-ink-muted); text-decoration: none;
+}
+.rail a:hover { color: var(--rack-ink); background: var(--rack-rail); }
+.rail a:focus-visible { outline: 2px solid var(--led-amber); outline-offset: 1px; }
+.rail .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--led-socket); box-shadow: inset 0 1px 1px rgba(0,0,0,0.8), 0 1px 0 rgba(255,255,255,0.06); flex: none; }
+.rail a.on { color: var(--rack-ink); }
+.rail a.on .dot { background: radial-gradient(circle at 40% 35%, #fff 0 0.5px, var(--led-amber) 3px); box-shadow: 0 0 7px rgba(255,176,32,0.7); }
+.rail .num { font: 500 11px/1 var(--font-mono); letter-spacing: 0; color: inherit; opacity: 0.7; width: 18px; }
+
+a { color: inherit; }
+.unit a { color: var(--ink-strong); text-decoration-color: var(--brand-red); text-underline-offset: 3px; }
+
+footer { margin-top: 36px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; color: var(--rack-ink-muted); font: 600 12px/1.4 var(--font-legend); letter-spacing: 0.16em; text-transform: uppercase; }
+
+/* ---- Narrow screens ----------------------------------------------------- */
+@media (max-width: 960px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  nav.rail { position: static; }
+  .rail ol { display: flex; flex-wrap: wrap; gap: 4px; }
+  .rail a { padding: 5px 8px; background: var(--rack-rail); }
+  .hero { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+}
+@media (max-width: 720px) {
+  .unit { padding: 30px 22px 32px; }
+  .four { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 18px; }
+  .four > div:nth-child(3) { border-left: 0; box-shadow: none; padding-left: 0; }
+  .roles { grid-template-columns: minmax(0, 1fr); }
+  .hero h1 { font-size: 32px; }
+  .wordmark { font-size: 28px; }
+  h2 { font-size: 21px; }
+  .spec td:last-child { min-width: 200px; }
+}
+@media (max-width: 600px) {
+  /* Each settings row stacks: name and range on one line, what it does underneath. */
+  .spec { min-width: 0; table-layout: auto; }
+  .spec thead { display: none; }
+  .spec, .spec tbody, .spec td { display: block; width: auto; }
+  .spec tr {
+    display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr); column-gap: 14px; row-gap: 4px; padding: 12px 0;
+    border-bottom: 1px solid var(--groove-line); border-top: 1px solid var(--bevel-light);
+  }
+  .spec tr:last-child { border-bottom: 0; }
+  .spec td { border: 0; padding: 0; min-width: 0; }
+  .spec td:last-child { grid-column: 1 / -1; min-width: 0; }
+  .spec td.range { text-align: right; align-self: baseline; }
+  .rail a { font-size: 12px; padding: 4px 7px; gap: 7px; }
+  .rail .num { width: 14px; }
+}
+@media (max-width: 420px) {
+  .four { grid-template-columns: minmax(0, 1fr); }
+  .four > div { border-left: 0; box-shadow: none; padding-left: 0; }
+  .meter { height: 110px; }
+}
+</style>
+
+</head>
+<body>
+<div class="page">
+  <div class="layout">
+    <nav class="rail" aria-label="Contents">
+      <p class="rail-title">Contents</p>
+      <ol>
+        <li><a href="#installing"><span class="dot"></span><span class="num">01</span>Installing</a></li>
+        <li><a href="#quick-start"><span class="dot"></span><span class="num">02</span>Quick start</a></li>
+        <li><a href="#controls"><span class="dot"></span><span class="num">03</span>Main controls</a></li>
+        <li><a href="#effects"><span class="dot"></span><span class="num">04</span>Shaping the effects</a></li>
+        <li><a href="#riser"><span class="dot"></span><span class="num">05</span>The riser</a></li>
+        <li><a href="#downlifter"><span class="dot"></span><span class="num">06</span>The downlifter</a></li>
+        <li><a href="#linking"><span class="dot"></span><span class="num">07</span>Linking tracks</a></li>
+        <li><a href="#own-effects"><span class="dot"></span><span class="num">08</span>Your own effects</a></li>
+        <li><a href="#presets"><span class="dot"></span><span class="num">09</span>Presets</a></li>
+        <li><a href="#appearance"><span class="dot"></span><span class="num">10</span>Appearance</a></li>
+        <li><a href="#troubleshooting"><span class="dot"></span><span class="num">11</span>Troubleshooting</a></li>
+      </ol>
+    </nav>
+
+    <main>
+      <!-- Opener -->
+      <section class="unit hero" id="top" aria-labelledby="title">
+        <i class="s tl"></i><i class="s tr"></i><i class="s bl"></i><i class="s br"></i>
+        <div>
+          <p class="wordmark"><span class="z">ZANDERS</span> <span class="p">PreDrop</span></p>
+          <div class="badge"><span class="win">User manual</span></div>
+          <h1 id="title">One knob from a steady loop to the drop.</h1>
+          <p class="lead">As you turn up <span class="lg">Amount</span>, PreDrop cuts the low end, swells a reverb, washes the sound out with delay and lifts a noise riser underneath, all in step. Pull Amount down at the drop and it plays a downlifter, so the build-up lands instead of stopping dead.</p>
+        </div>
+        <div class="console" aria-label="Build-up meter demo">
+          <div class="console-row"><span class="legend">Build-up</span><span class="readout" id="tension">TENSION 78%</span></div>
+          <div class="meter" id="meter" role="slider" tabindex="0" aria-label="Amount" aria-valuemin="0" aria-valuemax="100" aria-valuenow="78" aria-valuetext="78%"></div>
+          <div class="axis"><span class="readout">0</span><span class="readout">25</span><span class="readout">50</span><span class="readout">75</span><span class="readout">100</span></div>
+          <div class="strip">
+            <div class="cell"><span class="led green" data-led></span><span class="legend">HPF</span></div>
+            <div class="cell"><span class="led blue" data-led></span><span class="legend">REV</span></div>
+            <div class="cell"><span class="led red" data-led></span><span class="legend">DLY</span></div>
+            <div class="cell"><span class="led" data-led></span><span class="legend">RIS</span></div>
+          </div>
+          <p class="hint">Drag across the meter, as you can on the plug-in, to see the build-up and the effect lights follow Amount.</p>
+        </div>
+      </section>
+
+      <!-- At a glance -->
+      <section class="unit" aria-labelledby="glance">
+        <i class="s tl"></i><i class="s tr"></i><i class="s bl"></i><i class="s br"></i>
+        <div class="unit-head"><span class="unit-num">00</span><h2 id="glance">Four effects, one curve</h2></div>
+        <div class="groove"></div>
+        <p>All four effects start at the first percent of Amount and reach full level at 100%, on the same curve. Reverb, delay and riser sit at the same level against your track (-6 dB at full Amount), and the riser follows your track's loudness. The balance holds on quiet and loud material alike, so you can automate one knob and leave the rest.</p>
+        <div class="four">
+          <div><span class="legend"><span class="led green"></span>HPF</span><p>A high-pass that climbs and takes the low end out, up to 800 Hz at full Amount.</p></div>
+          <div><span class="legend"><span class="led blue"></span>REV</span><p>A reverb whose room grows with Amount.</p></div>
+          <div><span class="legend"><span class="led red"></span>DLY</span><p>Echoes that wash the sound out, their feedback growing too.</p></div>
+          <div><span class="legend"><span class="led"></span>RIS</span><p>A noise sweep, or your own sample, rising underneath.</p></div>
+        </div>
+      </section>
+
+      <!-- 01 Installing -->
+      <section class="unit" id="installing" aria-labelledby="h-install">
+        <i class="s tl"></i><i class="s tr"></i><i class="s bl"></i><i class="s br"></i>
+        <div class="unit-head"><span class="unit-num">01</span><h2 id="h-install">Installing</h2></div>
+        <div class="groove"></div>
+        <p>PreDrop comes as a VST3, an AU (Mac only), an AAX for Pro Tools and a standalone app.</p>
+        <div class="table-wrap">
+          <table class="paths">
+            <thead><tr><th scope="col"></th><th scope="col">macOS</th><th scope="col">Windows</th></tr></thead>
+            <tbody>
+              <tr><td class="name">Download</td><td class="range">ZandersPreDrop-macOS-universal.pkg</td><td class="range">ZandersPreDrop-Windows-x64.zip</td></tr>
+              <tr><td class="name">Computers</td><td>Apple Silicon and Intel</td><td>64-bit</td></tr>
+              <tr><td class="name">VST3</td><td class="range">/Library/Audio/Plug-Ins/VST3</td><td class="range">C:\Program Files\Common Files\VST3</td></tr>
+              <tr><td class="name">AU</td><td class="range">/Library/Audio/Plug-Ins/Components</td><td class="muted">Not on Windows</td></tr>
+              <tr><td class="name">AAX</td><td class="range">/Library/Application Support/Avid/Audio/Plug-Ins</td><td class="range">C:\Program Files\Common Files\Avid\Audio\Plug-Ins</td></tr>
+              <tr><td class="name">Standalone</td><td class="range">/Applications</td><td>Anywhere you like</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p><strong>On a Mac</strong>, run the installer. It puts every format in its place.</p>
+        <p><strong>On Windows</strong>, unzip the download and copy each plug-in to its folder in the table.</p>
+        <p>Then restart your DAW so it scans for new plug-ins. PreDrop is listed under <strong>ZandersAudio</strong> as <strong>ZandersPreDrop</strong>.</p>
+      </section>
+
+      <!-- 02 Quick start -->
+      <section class="unit" id="quick-start" aria-labelledby="h-quick">
+        <i class="s tl"></i><i class="s tr"></i><i class="s bl"></i><i class="s br"></i>
+        <div class="unit-head"><span class="unit-num">02</span><h2 id="h-quick">Quick start</h2></div>
+        <div class="groove"></div>
+        <p>Your first build-up takes about a minute.</p>
+        <ol class="steps">
+          <li>Put PreDrop on your <strong>master</strong> track. Its header shows <span class="key">Main</span> and it works on the whole mix.</li>
+          <li>Find the 8 or 16 bars before your drop.</li>
+          <li>Draw automation for <span class="lg">Amount</span>: 0% at the start of the build-up, rising to 100% on the last beat before the drop.</li>
+          <li>At the drop, let Amount fall straight back to 0%. PreDrop hears the fall and plays the downlifter over the drop.</li>
+          <li>Too much? Pull <span class="lg">Mix</span> down to keep more of the dry sound, or lower <span class="lg">Output</span> if the peak gets loud.</li>
+        </ol>
+        <p>To try a different sound, pick a preset from the <span class="win">Presets</span> window in the header.</p>
+      </section>
+
+      <!-- 03 Main controls -->
+      <section class="unit" id="controls" aria-labelledby="h-controls">
+        <i class="s tl"></i><i class="s tr"></i><i class="s bl"></i><i class="s br"></i>
+        <div class="unit-head"><span class="unit-num">03</span><h2 id="h-controls">The main controls</h2></div>
+        <div class="groove"></div>
+        <p>Amount is the only control you need to automate. Everything else sets how the build-up sounds.</p>
+        <div class="table-wrap">
+          <table class="spec">
+            <thead><tr><th scope="col">Control</th><th scope="col">Range (default)</th><th scope="col">What it does</th></tr></thead>
+            <tbody>
+              <tr><td class="name">Amount</td><td class="range">0–100% (0%)</td><td>The big knob: the build-up. 0% is clean, 100% is the peak just before the drop.</td></tr>
+              <tr><td class="name">Build-up meter</td><td class="range">—</td><td>Shows the build-up energy, lit up to the current Amount: green, amber past 60%, red past 85%. <span class="lg">Tension</span> reads the percentage. Click or drag across it to set Amount.</td></tr>
+              <tr><td class="name">Effect lights</td><td class="range">—</td><td><span class="lg">HPF</span>, <span class="lg">REV</span>, <span class="lg">DLY</span> and <span class="lg">RIS</span> light up as each effect comes in.</td></tr>
+              <tr><td class="name">Mix</td><td class="range">0–100% (100%)</td><td>Dry/wet for the whole effect. Lower it to keep more of your original sound.</td></tr>
+              <tr><td class="name">Output</td><td class="range">-24 to +6 dB (0.0 dB)</td><td>Output level, to tame the energy that piles up near the top.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3>Effect depths</h3>
+        <p>Press <span class="key">Effects</span> to see a depth knob for each effect: <span class="lg">High-pass</span>, <span class="lg">Reverb</span>, <span class="lg">Delay</span> and <span class="lg">Riser</span>. They set how much of each effect Amount brings in.</p>
+        <ul>
+          <li><strong>50%</strong> (the default) is the balanced level.</li>
+          <li><strong>0%</strong> switches that effect off.</li>
+          <li><strong>100%</strong> doubles it (+6 dB). For the high-pass, it raises the cutoff at full Amount from 800 Hz to 3.2 kHz.</li>
+        </ul>
+        <p>The pill under each depth knob shows what that effect uses and opens its settings.</p>
+      </section>
+
+      <!-- 04 Shaping the effects -->
+      <section class="unit" id="effects" aria-labelledby="h-effects">
+        <i class="s tl"></i><i class="s tr"></i><i class="s bl"></i><i class="s br"></i>
+        <div class="unit-head"><span class="unit-num">04</span><h2 id="h-effects">Shaping the effects</h2></div>
+        <div class="groove"></div>
+        <p>Each effect has its own settings view: press <span class="key">Effects</span>, click the pill under an effect's knob, and <span class="key">Back</span> returns you. The defaults are PreDrop's original sound, and changing a setting never makes the effect jump out of the mix: its level stays calibrated. Every setting is a parameter, so it's saved with your project and can be automated.</p>
+
+        <h3><span class="led green"></span>&nbsp; High-pass</h3>
+        <div class="table-wrap">
+          <table class="spec">
+            <thead><tr><th scope="col">Setting</th><th scope="col">Range (default)</th><th scope="col">What it does</th></tr></thead>
+            <tbody>
+              <tr><td class="name">24 dB Slope</td><td class="range">on / off (off = 12 dB)</td><td>A steeper cut below the cutoff. The pill in EFFECTS shows the slope.</td></tr>
+              <tr><td class="name">Resonance</td><td class="range">0–100% (0%)</td><td>A peak at the cutoff, for a sweeping, whistling edge.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3><span class="led blue"></span>&nbsp; Reverb</h3>
+        <div class="table-wrap">
+          <table class="spec">
+            <thead><tr><th scope="col">Setting</th><th scope="col">Range (default)</th><th scope="col">What it does</th></tr></thead>
+            <tbody>
+              <tr><td class="name">Size</td><td class="range">10–100% (95%)</td><td>The room at full Amount. It grows towards it as Amount rises.</td></tr>
+              <tr><td class="name">Damping</td><td class="range">0–100% (40%)</td><td>Softens the tail's highs.</td></tr>
+              <tr><td class="name">Width</td><td class="range">0–100% (100%)</td><td>From mono to full stereo.</td></tr>
+              <tr><td class="name">Pre-delay</td><td class="range">0–250 ms (0 ms)</td><td>A gap before the tail starts, which keeps the attack clear.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3><span class="led red"></span>&nbsp; Delay</h3>
+        <div class="table-wrap">
+          <table class="spec">
+            <thead><tr><th scope="col">Setting</th><th scope="col">Range (default)</th><th scope="col">What it does</th></tr></thead>
+            <tbody>
+              <tr><td class="name">Sync</td><td class="range">on / off (on)</td><td>On: TIME is a note value at your project's tempo. Off: TIME is in milliseconds.</td></tr>
+              <tr><td class="name">Time</td><td class="range wrap">1/32 to 1/1, with triplets and dotted notes (1/8D); or 10–2000 ms (375 ms)</td><td>The gap between echoes.</td></tr>
+              <tr><td class="name">Feedback</td><td class="range">0–90% (60%)</td><td>How much of each echo comes back at full Amount. It grows towards it as Amount rises. More means a longer tail.</td></tr>
+              <tr><td class="name">Tone</td><td class="range">500 Hz – OPEN (OPEN)</td><td>A low-pass on the echoes. OPEN leaves them as they are.</td></tr>
+              <tr><td class="name">Ping-pong</td><td class="range">on / off (off)</td><td>Echoes bounce left, then right.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 05 Riser -->
+      <section class="unit" id="riser" aria-labelledby="h-riser">
+        <i class="s tl"></i><i class="s tr"></i><i class="s bl"></i><i class="s br"></i>
+        <div class="unit-head"><span class="unit-num">05</span><h2 id="h-riser">The riser</h2></div>
+        <div class="groove"></div>
+        <p>The riser is a filtered noise sweep by default, and it can be your own sample. Either way it plays at the same calibrated level and follows your track's loudness.</p>
+
+        <h3>The built-in noise</h3>
+        <p>Press <span class="key">Effects</span> and click the pill under the RISER knob (it reads <span class="win">Noise</span>).</p>
+        <div class="table-wrap">
+          <table class="spec">
+            <thead><tr><th scope="col">Setting</th><th scope="col">Range (default)</th><th scope="col">What it does</th></tr></thead>
+            <tbody>
+              <tr><td class="name">Start</td><td class="range">20 Hz – 2 kHz (200 Hz)</td><td>Where the sweep starts at the beginning of the build-up.</td></tr>
+              <tr><td class="name">End</td><td class="range">1–16 kHz (8 kHz)</td><td>Where it ends up at full Amount.</td></tr>
+              <tr><td class="name">Resonance</td><td class="range">0–100%</td><td>From wide noise to a narrow whistle.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Your own sample</h3>
+        <p>Drag a WAV, AIFF or FLAC file (up to 60 seconds) anywhere onto PreDrop, or click the riser pill and choose <strong>Load riser sample…</strong>. The sample is saved inside your project, so the riser stays even if the original file moves. <strong>Use built-in noise</strong> switches back.</p>
+        <p>The RISER view shows the sample's waveform with its bars and beats, and a playhead while it plays.</p>
+        <div class="table-wrap">
+          <table class="spec">
+            <thead><tr><th scope="col">Control</th><th scope="col">What it does</th></tr></thead>
+            <tbody>
+              <tr><td class="name">BPM</td><td>The sample's own tempo, which places its bars and beats. Drag it, scroll, or double-click to type. PreDrop guesses it from the file name ("128 BPM", "8 Bars") or the sample's length.</td></tr>
+              <tr><td class="name">Waveform</td><td>Drag it to stretch the sample against the bars. The point you grab lands where you let go, snapping to beats; hold Shift to place it freely. This sets the BPM.</td></tr>
+              <tr><td class="name">Bars</td><td>How many bars loop. Past them is cut, short of them is silence. You can also drag the amber loop-end line on the waveform.</td></tr>
+              <tr><td class="name">Meter</td><td>2/4, 3/4, 4/4, 5/4, 6/8, 7/8 or 12/8.</td></tr>
+              <tr><td class="name">Match project</td><td>On (the default for a new sample): the riser plays at your project's tempo. A build-up waits for the next bar line, then loops its BARS. Off: the sample plays whole at its own speed, looping with a short crossfade.</td></tr>
+              <tr><td class="name">Keep pitch</td><td>With MATCH PROJECT on: the sample is time-stretched to your tempo and keeps its pitch. Off, it speeds up or slows down like tape.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 06 Downlifter -->
+      <section class="unit" id="downlifter" aria-labelledby="h-down">
+        <i class="s tl"></i><i class="s tr"></i><i class="s bl"></i><i class="s br"></i>
+        <div class="unit-head"><span class="unit-num">06</span><h2 id="h-down">The downlifter</h2></div>
+        <div class="groove"></div>
+        <p class="lead">When Amount falls from 50% or more to 10% or less within one beat, PreDrop treats it as the drop and plays a downlifter over it. There is nothing else to automate.</p>
+        <ul>
+          <li>The riser's noise turns around and sweeps down, fading out.</li>
+          <li>The reverb and delay stop taking in new sound but keep ringing, so the space you built carries across the drop.</li>
+          <li>The high-pass opens at once, so the drop lands with its full low end.</li>
+        </ul>
+        <p>Turning Amount down slowly, or from below 50%, isn't a drop and plays no downlifter. Turning Amount back up past 10% ends it early.</p>
+        <p>Press <span class="key">Downlifter</span>, beside TRACKS and EFFECTS, for its settings.</p>
+        <div class="table-wrap">
+          <table class="spec">
+            <thead><tr><th scope="col">Setting</th><th scope="col">Range (default)</th><th scope="col">What it does</th></tr></thead>
+            <tbody>
+              <tr><td class="name">After the drop</td><td class="range">on / off (on)</td><td>Off: the drop cuts everything off.</td></tr>
+              <tr><td class="name">Length</td><td class="range">½, 1, 2 or 4 bars (2)</td><td>How long it lasts, at your project's tempo and meter.</td></tr>
+              <tr><td class="name">Level</td><td class="range">0–100% (50%)</td><td>The noise's level. 50% matches the riser, 100% is 6 dB louder, 0% leaves only the reverb and delay tails.</td></tr>
+              <tr><td class="name">Fall to</td><td class="range">30 Hz – 2 kHz (150 Hz)</td><td>Where the noise ends up.</td></tr>
+              <tr><td class="name">Reverb</td><td class="range">0–100% (100%)</td><td>How much of the build-up's reverb rings on. 50% is 6 dB down, 0% cuts it at the drop.</td></tr>
+              <tr><td class="name">Delay</td><td class="range">0–100% (100%)</td><td>The same for the echoes.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="muted">With your own riser sample loaded, the downlifter still uses the noise.</p>
+      </section>
+
+      <!-- 07 Linking -->
+      <section class="unit" id="linking" aria-labelledby="h-link">
+        <i class="s tl"></i><i class="s tr"></i><i class="s bl"></i><i class="s br"></i>
+        <div class="unit-head"><span class="unit-num">07</span><h2 id="h-link">Choosing which tracks get the effects</h2></div>
+        <div class="groove"></div>
+        <p>On the master, PreDrop works on the whole mix. To keep some tracks dry, such as the drums, also add PreDrop to the tracks that should build up. They link to the one on the master, and everything still follows its Amount knob.</p>
+        <p>The key in the header shows each PreDrop's role. Click it to change the role.</p>
+        <div class="roles">
+          <div class="role">
+            <span class="key"><span class="led status"></span>Main</span>
+            <p class="where">On your master</p>
+            <p>Holds Amount, the effect depths and the riser. On its own, it processes the whole mix.</p>
+          </div>
+          <div class="role">
+            <span class="key"><span class="led status"></span>Track</span>
+            <p class="where">On a track</p>
+            <p>Applies the high-pass, reverb and delay to that track, following the main. A PreDrop added to a project that already has a main becomes a TRACK by itself.</p>
+          </div>
+          <div class="role">
+            <span class="key"><span class="led status"></span>Return</span>
+            <p class="where">On a return track</p>
+            <p>Adds reverb and delay, wet only, to whatever the tracks send to it. Each track's send knob is its amount.</p>
+          </div>
+        </div>
+        <p>A TRACK with no main passes its audio through untouched, and a RETURN with no main is silent. You can mix TRACKs and RETURNs freely. The high-pass works only on TRACKs, since it has to sit on the track itself.</p>
+
+        <h3>Per-track levels</h3>
+        <p>On the main, press <span class="key">Tracks</span> to see every linked track. Each has an <span class="lg">HPF</span>, <span class="lg">REV</span> and <span class="lg">DLY</span> level: its share of the main's depth for that effect. The <span class="lg">All</span> row sets a whole column at once.</p>
+        <ul>
+          <li>100% (the default) gives the track the full effect; 0% reads "off".</li>
+          <li>Drag a level up or down, click to switch between off and 100%, and double-click to reset.</li>
+        </ul>
+        <p>So the guitar can get all the reverb and the piano 40% of it, and both still follow one automation lane. A track's levels are its own parameters: they save with your project and can be automated. They also show on the TRACK's own face, with its name; double-click the name to type your own.</p>
+        <div class="note"><span class="led"></span><p>Linking needs your DAW to run all its plug-ins in one process, as Ableton Live does by default.</p></div>
+      </section>
+
+      <!-- 08 Own effects -->
+      <section class="unit" id="own-effects" aria-labelledby="h-own">
+        <i class="s tl"></i><i class="s tr"></i><i class="s bl"></i><i class="s br"></i>
+        <div class="unit-head"><span class="unit-num">08</span><h2 id="h-own">Using your own reverb or delay</h2></div>
+        <div class="groove"></div>
+        <p>PreDrop can use any VST3 effect you own as its reverb or its delay, and Amount still controls it.</p>
+        <ol class="steps">
+          <li>Press <span class="key">Effects</span> and click the pill under REVERB or DELAY.</li>
+          <li>Choose a VST3 from your plug-in folders, or browse to one.</li>
+          <li>Its window opens. Set the plug-in to <strong>100% wet</strong> and shape its sound there. You can reopen the window from the pill's menu.</li>
+        </ol>
+        <p>PreDrop feeds the plug-in the high-passed signal and brings its output in at the same calibrated level as the built-in effect. Amount, the depth knobs and the per-track levels all keep working: Amount sets the plug-in's level, and the plug-in's own knobs set its sound.</p>
+        <div class="table-wrap">
+          <table class="spec">
+            <thead><tr><th scope="col">The pill says</th><th scope="col">What it means</th></tr></thead>
+            <tbody>
+              <tr><td><span class="win amber">100% wet?</span></td><td>The plug-in lets the dry signal through. Switch it to fully wet.</td></tr>
+              <tr><td><span class="win">Missing</span></td><td>The plug-in isn't installed on this computer, so the built-in effect plays. Its settings are kept for when you open the project where it is installed.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>The plug-in and its settings are saved with your project. To go back, choose <strong>Built-in</strong> from the pill. TRACKs and RETURNs have the same pills, under their REVERB and DELAY levels.</p>
+      </section>
+
+      <!-- 09 Presets -->
+      <section class="unit" id="presets" aria-labelledby="h-presets">
+        <i class="s tl"></i><i class="s tr"></i><i class="s bl"></i><i class="s br"></i>
+        <div class="unit-head"><span class="unit-num">09</span><h2 id="h-presets">Presets</h2></div>
+        <div class="groove"></div>
+        <p>The <span class="win">Presets</span> window in the header, between the name and the role, holds the presets. Pick one from its menu to load it.</p>
+        <ul>
+          <li><strong>Init</strong>, at the top, goes back to PreDrop's default sound.</li>
+          <li><strong>Save preset…</strong> saves the current sound under a name you type.</li>
+          <li><strong>Export…</strong> writes a preset anywhere, to share it. <strong>Import…</strong> loads a preset file and keeps a copy in your presets folder.</li>
+          <li><strong>Show presets folder</strong> opens the folder.</li>
+        </ul>
+        <p>A preset is the sound: every effect's settings and depth, Mix, Output, the riser sample with its timing, and any VST3 reverb or delay with its settings. It leaves Amount, the role and the track levels alone. The preset in use is saved with your project.</p>
+        <p>Presets are <code>.predrop</code> files in <code>~/Library/Audio/Presets/Zanders/PreDrop</code> on a Mac and <code>%APPDATA%\Zanders\PreDrop\Presets</code> on Windows.</p>
+
+        <h3>Factory presets</h3>
+        <p>Six presets are added the first time you open the menu. Delete any you don't want; they won't come back.</p>
+        <div class="table-wrap">
+          <table class="spec">
+            <thead><tr><th scope="col">Preset</th><th scope="col">Sound</th></tr></thead>
+            <tbody>
+              <tr><td class="name">Big Room Lift</td><td>A big, bright room and quarter-note echoes over a wide noise sweep: the all-round festival build.</td></tr>
+              <tr><td class="name">Tight Club Riser</td><td>A steep, slightly resonant high-pass, a short room and ping-pong 1/8 echoes, with a brighter, whistling riser.</td></tr>
+              <tr><td class="name">Dub Throw</td><td>Long, dark ping-pong 1/4D echoes that pile up, a damped room and only a hint of riser.</td></tr>
+              <tr><td class="name">Resonant Sweep</td><td>A steep, resonant high-pass climbing to 2.4 kHz, a narrow whistling riser and short 1/16 echoes.</td></tr>
+              <tr><td class="name">Ambient Swell</td><td>A huge, open room with pre-delay, slow half-note echoes and a low, wide riser, with Mix at 90%.</td></tr>
+              <tr><td class="name">Subtle Tension</td><td>Everything gentle: a smaller room, soft 1/8 echoes, a quiet riser and a light high-pass.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 10 Appearance -->
+      <section class="unit" id="appearance" aria-labelledby="h-look">
+        <i class="s tl"></i><i class="s tr"></i><i class="s bl"></i><i class="s br"></i>
+        <div class="unit-head"><span class="unit-num">10</span><h2 id="h-look">Appearance</h2></div>
+        <div class="groove"></div>
+        <p>The theme switch in the header sets the look: <span class="lg">Light</span> (brushed aluminium), <span class="lg">Dark</span> (black anodised) or <span class="lg">Auto</span>, which follows your computer's setting. The choice is shared by every Zanders plug-in.</p>
+        <p>The window can be resized: drag its corner and the whole panel scales up or down.</p>
+      </section>
+
+      <!-- 11 Tips & troubleshooting -->
+      <section class="unit" id="troubleshooting" aria-labelledby="h-trouble">
+        <i class="s tl"></i><i class="s tr"></i><i class="s bl"></i><i class="s br"></i>
+        <div class="unit-head"><span class="unit-num">11</span><h2 id="h-trouble">Tips and troubleshooting</h2></div>
+        <div class="groove"></div>
+        <h3 style="margin-top:0">Tips</h3>
+        <ul>
+          <li>Automate Amount with a curve that bends upward, so most of the rise lands in the last bars.</li>
+          <li>Keep the kick and bass dry: put PreDrop only on the tracks that should build, with the main on the master.</li>
+          <li>For a breakdown instead of a drop, pull Amount down slowly. No downlifter plays, and the effects fade out with Amount: the echoes get shorter and quieter until they stop. To keep the echoes ringing across the drop, pull Amount down within a beat so the downlifter plays, with its DELAY at 100%.</li>
+          <li>A riser sample with MATCH PROJECT on starts on the next bar line, so start your build-up automation on a bar.</li>
+        </ul>
+        <h3>Troubleshooting</h3>
+        <div class="table-wrap">
+          <table class="spec">
+            <thead><tr><th scope="col">Problem</th><th scope="col">What to do</th></tr></thead>
+            <tbody>
+              <tr><td><strong>PreDrop doesn't appear in my DAW</strong></td><td>Restart the DAW or run its plug-in scan again. Check that the plug-in is in its folder under Installing.</td></tr>
+              <tr><td><strong>No downlifter at the drop</strong></td><td>Amount has to fall from 50% or more to 10% or less within one beat. Check that AFTER THE DROP is on in the DOWNLIFTER view.</td></tr>
+              <tr><td><strong>A TRACK does nothing</strong></td><td>It needs a MAIN in the same project. If your DAW runs plug-ins in separate processes, set it to run them together.</td></tr>
+              <tr><td><strong>A RETURN is silent</strong></td><td>It needs a MAIN, and the tracks need to send to it.</td></tr>
+              <tr><td><strong>The riser drifts out of time</strong></td><td>Turn on MATCH PROJECT and check the sample's BPM in the RISER view.</td></tr>
+              <tr><td><strong>The echoes go on too long</strong></td><td>Lower FEEDBACK in the DELAY view, or lower the delay's depth.</td></tr>
+              <tr><td><strong>The peak gets too loud</strong></td><td>Lower Output, or pull Mix down.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+  <footer><span>ZandersAudio · PreDrop</span><span>User manual · November 2026</span></footer>
+</div>
+
+<script>
+(function () {
+  // The build-up meter: 30 columns as tall as the build-up energy, lit up to Amount.
+  var meter = document.getElementById('meter');
+  var tension = document.getElementById('tension');
+  var leds = document.querySelectorAll('[data-led]');
+  var cols = [];
+  for (var i = 0; i < 30; i++) {
+    var p = i / 29;
+    var c = document.createElement('div');
+    c.className = 'col';
+    c.style.height = (14 + 86 * Math.pow(p, 1.55)) + '%';
+    c.dataset.p = p;
+    meter.appendChild(c);
+    cols.push(c);
+  }
+  function zone(p) { return p < 0.6 ? 'low' : (p < 0.85 ? 'mid' : 'high'); }
+  function setAmount(a) {
+    a = Math.max(0, Math.min(1, a));
+    cols.forEach(function (c) {
+      var p = +c.dataset.p;
+      var lit = a > 0 && p <= a + 1e-6;
+      c.style.background = 'var(--meter-' + zone(p) + (lit ? '' : '-off') + ')';
+    });
+    var pct = Math.round(a * 100);
+    tension.textContent = 'TENSION ' + pct + '%';
+    meter.setAttribute('aria-valuenow', pct);
+    meter.setAttribute('aria-valuetext', pct + '%');
+    leds.forEach(function (l) { l.style.setProperty('--b', a.toFixed(3)); });
+    amount = a;
+  }
+  var amount = 0.78;
+  setAmount(amount);
+
+  function fromEvent(e) {
+    var r = meter.getBoundingClientRect();
+    return (e.clientX - r.left - 8) / (r.width - 16);
+  }
+  var dragging = false;
+  meter.addEventListener('pointerdown', function (e) { dragging = true; meter.setPointerCapture(e.pointerId); setAmount(fromEvent(e)); });
+  meter.addEventListener('pointermove', function (e) { if (dragging) setAmount(fromEvent(e)); });
+  meter.addEventListener('pointerup', function () { dragging = false; });
+  meter.addEventListener('pointercancel', function () { dragging = false; });
+  meter.addEventListener('keydown', function (e) {
+    var step = e.shiftKey ? 0.1 : 0.01;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { setAmount(amount + step); e.preventDefault(); }
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { setAmount(amount - step); e.preventDefault(); }
+    else if (e.key === 'Home') { setAmount(0); e.preventDefault(); }
+    else if (e.key === 'End') { setAmount(1); e.preventDefault(); }
+  });
+
+  // The contents rail: the chapter you're reading lights its LED.
+  var links = Array.prototype.slice.call(document.querySelectorAll('.rail a'));
+  var byId = {};
+  links.forEach(function (a) { byId[a.getAttribute('href').slice(1)] = a; });
+  if ('IntersectionObserver' in window) {
+    var visible = {};
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) { visible[en.target.id] = en.isIntersecting ? en.boundingClientRect.top : undefined; });
+      var best = null, bestTop = Infinity;
+      Object.keys(visible).forEach(function (id) {
+        var t = visible[id];
+        if (t !== undefined && Math.abs(t) < bestTop) { bestTop = Math.abs(t); best = id; }
+      });
+      links.forEach(function (a) { a.classList.toggle('on', best && a === byId[best]); });
+    }, { rootMargin: '-10% 0px -55% 0px' });
+    Object.keys(byId).forEach(function (id) { var el = document.getElementById(id); if (el) io.observe(el); });
+  }
+})();
+</script>
+</body>
+</html>
