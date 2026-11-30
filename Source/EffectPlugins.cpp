@@ -59,6 +59,15 @@ void EffectPlugins::saveTo (juce::ValueTree& state) const
     // Each loaded plug-in: which one it is and its own settings. A missing one
     // is written back as it was loaded, so a re-save doesn't lose it.
     const juce::ScopedLock sl (lock);
+    if (pendingRestore.isValid())
+    {
+        // Restored on another thread and not loaded yet: saved as it came in,
+        // so a save before the message thread gets to it loses nothing.
+        if (pendingRestore.getNumChildren() > 0)
+            state.appendChild (pendingRestore.createCopy(), nullptr);
+        return;
+    }
+
     juce::ValueTree plugins (stateTag);
     for (int i = 0; i < (int) slots.size(); ++i)
     {

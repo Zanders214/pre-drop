@@ -229,17 +229,18 @@ const juce::String PreDropAudioProcessor::getName() const { return JucePlugin_Na
 bool PreDropAudioProcessor::acceptsMidi() const          { return false; }
 bool PreDropAudioProcessor::producesMidi() const         { return false; }
 bool PreDropAudioProcessor::isMidiEffect() const         { return false; }
-// The reverb and delay die away within 4 s once the input stops. A drop's
+// The reverb and delay ring on for as long as their SIZE, TIME and FEEDBACK
+// make them (a 1/1 delay at 90% FEEDBACK goes on for minutes). A drop's
 // downlifter can last longer (up to 4 bars, at the host's tempo and meter),
-// and a host asks again as they change.
+// fading them out with it. A host asks again as these change.
 double PreDropAudioProcessor::getTailLengthSeconds() const
 {
-    constexpr double effectTails = 4.0;
     const auto settings = params.effectSettings();
+    const double tempo  = riser.getHostTempo() > 0.0 ? riser.getHostTempo() : EffectSettings::fallbackBpm;
+    const double effectTails = PreDropEngine::effectTailSeconds (settings, tempo);
     if (! settings.isOn (EffectSettings::Id::dropOn))
         return effectTails;
 
-    const double tempo  = riser.getHostTempo() > 0.0 ? riser.getHostTempo() : EffectSettings::fallbackBpm;
     const double length = settings.dropBars() * hostBarLength.load() * 60.0 / tempo;
     return juce::jmax (effectTails, length + 0.1);   // and the 40 ms ramps after it
 }

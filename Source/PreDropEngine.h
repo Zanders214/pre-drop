@@ -209,6 +209,29 @@ public:
         before process(); a plain copy. */
     void setEffectSettings (const EffectSettings& newSettings) noexcept { controls.settings = newSettings; }
 
+    /** How long the built-in reverb and delay ring on once the input stops, at
+        `settings` and `bpm`: until they have fallen 60 dB. Their SIZE and
+        FEEDBACK are the most Amount takes them to, so this is the longest. */
+    static double effectTailSeconds (const EffectSettings& settings, double bpm) noexcept
+    {
+        constexpr double sixtyDb = -6.907755278982137;   // ln (0.001)
+
+        // juce::Reverb (Freeverb): each comb feeds back size x 0.28 + 0.7, the
+        // longest every 1617 + 23 samples at 44.1 kHz (it keeps those times at
+        // any rate). DAMPING only shortens the highs.
+        const double combFeedback = (double) settings[EffectSettings::Id::reverbSize] * 0.28 + 0.7;
+        const double longestComb  = (1617.0 + 23.0) / 44100.0;
+        const double reverb = settings[EffectSettings::Id::reverbPreDelay] / 1000.0
+                            + longestComb * sixtyDb / std::log (combFeedback);
+
+        // The delay: each echo comes back at FEEDBACK times the one before.
+        const double echo     = settings.delaySeconds (bpm);
+        const double feedback = settings[EffectSettings::Id::delayFeedback];
+        const double delay    = echo * (1.0 + (feedback > 0.0 ? sixtyDb / std::log (feedback) : 0.0));
+
+        return std::max (reverb, delay);
+    }
+
     void setReverbDepth (float d) noexcept { controls.depths.reverb = d; }
     void setDelayDepth  (float d) noexcept { controls.depths.delay  = d; }
     void setRiserDepth  (float d) noexcept { controls.depths.riser  = d; }
