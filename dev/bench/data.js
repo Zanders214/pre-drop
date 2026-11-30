@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796037215466,
+  "lastUpdate": 1796037448126,
   "repoUrl": "https://github.com/Zanders214/pre-drop",
   "entries": {
     "ZandersPreDrop DSP": [
@@ -849,6 +849,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "DSP load @48k/512",
             "value": 0.259,
+            "unit": "%"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "152227414+Zanders214@users.noreply.github.com",
+            "name": "Dennis Zanders",
+            "username": "Zanders214"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f0eb3f1565578e8ca7c2ed3d4cf2b0144e6ebb97",
+          "message": "Merge pull request #29 from Zanders214/claude/review-fixes-restore-tail\n\nKeep a restore that hasn't loaded yet, and report the effects' real tail",
+          "timestamp": "2026-11-30T12:14:40+01:00",
+          "tree_id": "caabecee8b82cb2b73e8d5f8106dd804e59e6a41",
+          "url": "https://github.com/Zanders214/pre-drop/commit/f0eb3f1565578e8ca7c2ed3d4cf2b0144e6ebb97"
+        },
+        "date": 1796037447764,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "processBlock",
+            "value": 34648.318,
+            "unit": "ns/block"
+          },
+          {
+            "name": "DSP load @48k/512",
+            "value": 0.325,
             "unit": "%"
           }
         ]
