@@ -213,14 +213,25 @@ void testProcessorBasics()
     check (p.getName() == "ZandersPreDrop", "plugin reports its product name");
     check (p.hasEditor(), "plugin has an editor");
     check (! p.acceptsMidi() && ! p.producesMidi() && ! p.isMidiEffect(), "plugin is a pure audio effect");
+    // A smaller room and fewer echoes (1.5 s and 2.5 s) than the downlifter.
+    setParam (p, "reverbSize", 0.5f);
+    setParam (p, "delayFeedback", 0.3f);
     check (approx ((float) p.getTailLengthSeconds(), 4.1f, 1.0e-6f),
-           "tail covers the reverb / delay decay and the downlifter (2 bars at 120 BPM, and its ramps)");
+           "tail covers the downlifter (2 bars at 120 BPM, and its ramps)");
     setParam (p, "dropLength", 3.0f);
     check (approx ((float) p.getTailLengthSeconds(), 8.1f, 1.0e-6f), "a 4-bar downlifter lengthens it to 8 s");
     p.getRiser().setHostTempo (60.0);
     check (approx ((float) p.getTailLengthSeconds(), 16.1f, 1.0e-6f), "and so does a slower tempo");
     setParam (p, "dropOn", 0.0f);
-    check (approx ((float) p.getTailLengthSeconds(), 4.0f, 1.0e-6f), "with the downlifter off it's the effects' 4 s");
+    check (approx ((float) p.getTailLengthSeconds(), 5.05f, 0.01f),
+           "with the downlifter off it's the effects' own: the 1/8D delay's echoes at 60 BPM, 5 s");
+    setParam (p, "delayNote", 12.0f);
+    setParam (p, "delayFeedback", 0.9f);
+    check (p.getTailLengthSeconds() > 260.0 && p.getTailLengthSeconds() < 270.0,
+           "a 1/1 delay at 90% FEEDBACK reports its minutes of echoes");
+    setParam (p, "reverbSize", 0.95f);
+    setParam (p, "delayNote", 6.0f);
+    setParam (p, "delayFeedback", 0.6f);
     setParam (p, "dropOn", 1.0f);
     setParam (p, "dropLength", 2.0f);
     p.getRiser().setHostTempo (0.0);
@@ -1524,6 +1535,14 @@ void testEffectPluginHostIntegration()
     worker.join();
     check (restored.getEffectPlugins().getName (Slot::delay).isEmpty(),
            "restoring on a worker thread doesn't create the plug-in there");
+    // Saved before the message thread got to it, the set keeps the plug-in.
+    juce::MemoryBlock savedEarly;
+    restored.getStateInformation (savedEarly);
+    const auto earlyXml = juce::AudioProcessor::getXmlFromBinary (savedEarly.getData(), (int) savedEarly.getSize());
+    const auto* earlyPlugins = earlyXml != nullptr ? earlyXml->getChildByName ("EFFECT_PLUGINS") : nullptr;
+    check (earlyPlugins != nullptr && earlyPlugins->getChildByName ("SLOT") != nullptr
+             && earlyPlugins->getChildByName ("SLOT")->getIntAttribute ("index", -1) == (int) Slot::delay,
+           "saved before it's loaded, the restored plug-in is kept");
     check (pumpUntil ([&] { return restored.getEffectPlugins().getName (Slot::delay) == "ZandersPreDrop"; }),
            "the message thread loads it right after");
 }

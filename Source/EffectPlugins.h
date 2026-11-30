@@ -61,7 +61,8 @@ public:
     /** Frees swapped-out plug-ins. Message thread, regularly. */
     void collect();
 
-    /** Adds the loaded plug-ins and their settings to a state tree being saved. */
+    /** Adds the loaded plug-ins and their settings to a state tree being saved
+        (or, restored on another thread and not yet loaded, the restored ones). */
     void saveTo (juce::ValueTree& state) const;
 
     /** Restores the slots from a saved state tree. Any thread. */
