@@ -10,6 +10,7 @@
 #include "PreDropEngine.h"
 #include "PreDropVisualModel.h"
 
+#include <algorithm>
 #include <cmath>
 #include <array>
 #include <cstdio>
@@ -1423,6 +1424,92 @@ ReturnRender renderSlowReturn (const EffectSettings& settings, bool hostSkips, f
     r.rmsDiff = (float) std::sqrt (sum / std::max (1, count));
     return r;
 }
+// ---- The tail PreDrop reports: how long the reverb and delay really ring ---
+void testEffectTails()
+{
+    std::printf ("Effect tails:\n");
+    using S = EffectSettings;
+    constexpr double sr = 48000.0;
+    constexpr int block = 512;
+
+    // When an impulse through one effect (wet only, full Amount) has fallen
+    // 60 dB below its loudest, in seconds, and that echo's level 20 ms windows.
+    const auto measuredTail = [&] (const S& settings, bool delay, double seconds)
+    {
+        PreDropEngine engine;
+        engine.setHpfDepth (0.0f);
+        engine.setRiserDepth (0.0f);
+        engine.setReverbDepth (delay ? 0.0f : 1.0f);
+        engine.setDelayDepth (delay ? 1.0f : 0.0f);
+        engine.setAmount (1.0f);
+        engine.setEffectSettings (settings);
+        engine.setWetOnly (true);
+        engine.prepare (sr, 2, block);
+        PreDropEngine::Transport transport;
+        transport.bpm = 120.0;
+        engine.setTransport (transport);
+
+        const int window = (int) (0.02 * sr);
+        std::vector<float> peaks;
+        float windowPeak = 0.0f;
+        int inWindow = 0;
+        juce::AudioBuffer<float> buffer (2, block);
+        for (int b = 0; b < (int) (seconds * sr) / block; ++b)
+        {
+            buffer.clear();
+            if (b == 0)
+                buffer.setSample (0, 0, 1.0f), buffer.setSample (1, 0, 1.0f);
+            engine.process (buffer);
+            for (int n = 0; n < block; ++n)
+            {
+                windowPeak = std::max ({ windowPeak, std::abs (buffer.getSample (0, n)), std::abs (buffer.getSample (1, n)) });
+                if (++inWindow == window)
+                    peaks.push_back (windowPeak), windowPeak = 0.0f, inWindow = 0;
+            }
+        }
+        const float loudest = *std::max_element (peaks.begin(), peaks.end());
+        int last = 0;
+        for (int w = 0; w < (int) peaks.size(); ++w)
+            if (peaks[(size_t) w] > 1.0e-3f * loudest)
+                last = w + 1;
+        return last * window / sr;
+    };
+    const auto describe = [] (double reported, double measured)
+    {
+        return " (reports " + std::to_string (reported).substr (0, 5) + " s, rings "
+             + std::to_string (measured).substr (0, 5) + " s)";
+    };
+
+    // The delay: 1/8 at 120 BPM (0.25 s) at 90% FEEDBACK echoes on for 16 s.
+    S echoes;
+    echoes.set (S::Id::reverbSize, 0.1f);
+    echoes.set (S::Id::delayNote, 5.0f);   // 1/8
+    echoes.set (S::Id::delayFeedback, 0.9f);
+    const double echoesReported = PreDropEngine::effectTailSeconds (echoes, 120.0);
+    const double echoesMeasured = measuredTail (echoes, true, 25.0);
+    check (echoesReported >= echoesMeasured && echoesReported < echoesMeasured + 0.5,
+           "a long-feedback delay's tail is reported in full" + describe (echoesReported, echoesMeasured));
+
+    // The reverb at its biggest and brightest.
+    S room;
+    room.set (S::Id::reverbSize, 1.0f);
+    room.set (S::Id::reverbDamping, 0.0f);
+    room.set (S::Id::delayFeedback, 0.0f);
+    const double roomReported = PreDropEngine::effectTailSeconds (room, 120.0);
+    const double roomMeasured = measuredTail (room, false, 20.0);
+    check (roomReported >= roomMeasured && roomReported < 1.5 * roomMeasured,
+           "the biggest reverb's tail is reported in full" + describe (roomReported, roomMeasured));
+
+    // And with no feedback, the delay is a single echo.
+    S once;
+    once.set (S::Id::reverbSize, 0.1f);
+    once.set (S::Id::delaySync, 0.0f);
+    once.set (S::Id::delayTime, 2000.0f);
+    once.set (S::Id::delayFeedback, 0.0f);
+    check (std::abs (PreDropEngine::effectTailSeconds (once, 120.0) - 2.0) < 1.0e-9,
+           "with no FEEDBACK the delay's tail is its one echo");
+}
+
 void testHostSkipsSilence()
 {
     std::printf ("Host skips the silence:\n");
@@ -1504,6 +1591,7 @@ int main()
     testEffectSettingsSound();
     testDownlifter();
     testHostSkipsSilence();
+    testEffectTails();
 
     std::printf ("\n%s\n", failures == 0 ? "ALL TESTS PASSED" : "SOME TESTS FAILED");
     return failures == 0 ? 0 : 1;
