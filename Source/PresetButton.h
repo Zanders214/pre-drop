@@ -347,8 +347,7 @@ public:
             refresh();
         };
         handlers.key    = [this] (PresetPanel::Key key) { press (key); };
-        handlers.closed = [this] { juce::MessageManager::callAsync ([safe = juce::Component::SafePointer (this)]
-                                   { if (safe != nullptr) safe->closePanel(); }); };
+        handlers.closed = [this] { closePanelSoon(); };
         panel = std::make_unique<PresetPanel> (presets, std::move (handlers));
         editor->addAndMakeVisible (*panel);
         panel->setBounds (editor->getLocalBounds());
@@ -361,6 +360,17 @@ public:
     void closePanel()
     {
         panel.reset();
+    }
+
+    /** Closes the panel once the call that asked for it has returned (it may be the panel's own). */
+    void closePanelSoon()
+    {
+        juce::Component::SafePointer<PresetButton> safe (this);
+        juce::MessageManager::callAsync ([safe]
+        {
+            if (auto* button = safe.getComponent())
+                button->closePanel();
+        });
     }
 
     PresetPanel* getPanel() noexcept { return panel.get(); }
