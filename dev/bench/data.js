@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796129574999,
+  "lastUpdate": 1796133690965,
   "repoUrl": "https://github.com/Zanders214/pre-drop",
   "entries": {
     "ZandersPreDrop DSP": [
@@ -1053,6 +1053,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "DSP load @48k/512",
             "value": 0.378,
+            "unit": "%"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "152227414+Zanders214@users.noreply.github.com",
+            "name": "Dennis Zanders",
+            "username": "Zanders214"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "885edcb4aae9ceb37b0889b8dd1cf657065a26f6",
+          "message": "Merge pull request #35 from Zanders214/claude/dazzling-perlman-2598dc\n\nRepaint only what a moving value changes in the editor",
+          "timestamp": "2026-12-01T14:57:35+01:00",
+          "tree_id": "2104d764ceb0a44d7e70a7fabaf324852ac80c61",
+          "url": "https://github.com/Zanders214/pre-drop/commit/885edcb4aae9ceb37b0889b8dd1cf657065a26f6"
+        },
+        "date": 1796133690165,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "processBlock",
+            "value": 34538.157,
+            "unit": "ns/block"
+          },
+          {
+            "name": "DSP load @48k/512",
+            "value": 0.324,
             "unit": "%"
           }
         ]
