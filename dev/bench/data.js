@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796064401911,
+  "lastUpdate": 1796126564521,
   "repoUrl": "https://github.com/Zanders214/pre-drop",
   "entries": {
     "ZandersPreDrop DSP": [
@@ -951,6 +951,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "DSP load @48k/512",
             "value": 0.381,
+            "unit": "%"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "152227414+Zanders214@users.noreply.github.com",
+            "name": "Dennis Zanders",
+            "username": "Zanders214"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4c2d375330ffd4b5702bec4567c4f6eb959a7aac",
+          "message": "Merge pull request #32 from Zanders214/claude/preset-panel\n\nAdd a presets panel and arrows to the preset window",
+          "timestamp": "2026-12-01T13:00:27+01:00",
+          "tree_id": "f70f1bbbf5795e37f84d2650e155b296104cf4ab",
+          "url": "https://github.com/Zanders214/pre-drop/commit/4c2d375330ffd4b5702bec4567c4f6eb959a7aac"
+        },
+        "date": 1796126563916,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "processBlock",
+            "value": 28803.884,
+            "unit": "ns/block"
+          },
+          {
+            "name": "DSP load @48k/512",
+            "value": 0.27,
             "unit": "%"
           }
         ]
