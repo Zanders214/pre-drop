@@ -14,15 +14,7 @@ namespace
     constexpr float kDesignHeight = 540.0f;
     constexpr float kPanelPad     = 26.0f;
 
-    float textWidth (const juce::Font& font, const juce::String& text)
-    {
-        juce::GlyphArrangement arrangement;
-        arrangement.addLineOfText (font, text, 0.0f, 0.0f);
-        return arrangement.getBoundingBox (0, -1, true).getWidth();
-    }
-
-    // The wordmark style (bold, 0.04 em), at 16 px rather than the design's 17
-    // so the preset window keeps room for a name beside the theme switch.
+    // The wordmark style (bold, 0.04 em), at 16 px rather than the design's 17.
     juce::Font wordmarkFont (float s) { return Fonts::sans (16.0f * s, true, 0.04f); }
 
     float paramValue (const PreDropAudioProcessor& p, const char* id) { return p.getState().getRawParameterValue (id)->load(); }
@@ -319,7 +311,7 @@ void PreDropAudioProcessorEditor::showRoleMenu()
     menu.addItem (1 + (int) Role::track,       "TRACK: on a track. Its own high-pass, reverb and delay levels", true, current == Role::track);
     menu.addItem (1 + (int) Role::returnTrack, "RETURN: on a return track. Reverb and delay for its sends",     true, current == Role::returnTrack);
 
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&link.roleButton),
+    Zanders::LookAndFeel::showMenu (menu, link.roleButton,
                         [safe = juce::Component::SafePointer (this)] (int choice)
     {
         if (safe == nullptr || choice <= 0)
@@ -611,7 +603,7 @@ void PreDropAudioProcessorEditor::paintHeader (juce::Graphics& g, float s) const
     Zanders::Draw::engravedText (g, "PreDrop", area.withTrimmedLeft (Zanders::Fonts::width (font, house)),
                                  juce::Justification::centredLeft, t.ink.brand, t, s);
 
-    // The preset window, the theme switch and the MAIN / TRACK key are children.
+    // The preset window, the MAIN / TRACK key and the theme switch under it are children.
 }
 
 void PreDropAudioProcessorEditor::paintSliderLabels (juce::Graphics& g, float s) const
@@ -649,25 +641,30 @@ void PreDropAudioProcessorEditor::resized()
 
     auto area = getLocalBounds().reduced (px (kPanelPad));
 
-    // Header: the wordmark, the preset window, the theme switch, the MAIN key.
+    // Header: the wordmark, the preset window, the MAIN key; the theme switch
+    // centred under MAIN, beside the Amount knob (it doesn't push the knob down).
     layout.header = area.removeFromTop (px (20.0f));
     {
         auto header = layout.header;
-        link.roleButton.setBounds (header.removeFromRight (px (70.0f)));
-        header.removeFromRight (px (8.0f));
-        face.themeSwitch.setBounds (header.removeFromRight (px (41.0f)).withSizeKeepingCentre (px (41.0f), px (16.0f)));
+        const auto role = header.removeFromRight (px (70.0f));
+        link.roleButton.setBounds (role);
+        face.themeSwitch.setBounds (juce::Rectangle<int> (px (41.0f), px (16.0f))
+                                        .withCentre ({ role.getCentreX(), role.getBottom() + px (16.0f) }));
         header.removeFromRight (px (8.0f));
 
-        const auto wordmark = (int) std::ceil (textWidth (wordmarkFont (s), "ZANDERS PreDrop"));
-        header.removeFromLeft (wordmark + px (8.0f));
-        face.presets.setBounds (header.withSizeKeepingCentre (header.getWidth(), px (16.0f)));
+        const auto wordmark = (int) std::ceil (Zanders::Fonts::width (wordmarkFont (s), "ZANDERS PreDrop"));
+        header.removeFromLeft (wordmark + px (10.0f));
+        face.presets.setBounds (header.withSizeKeepingCentre (header.getWidth(), px (18.0f)));
     }
 
-    area.removeFromTop (px (14.0f));                       // gap before knob
+    // The knob's scale reaches just above its square and its readout ends a
+    // little inside it: these gaps put as much plate above the drawing as
+    // below it, down to the chips (about 19 px each).
+    area.removeFromTop (px (18.0f));                       // gap before knob
     auto knob = area.removeFromTop (px (172.0f));
     amountSlider.setBounds (knob.withSizeKeepingCentre (px (172.0f), px (172.0f)));
 
-    area.removeFromTop (px (16.0f));                       // gap before chips
+    area.removeFromTop (px (12.0f));                       // gap before chips
     effectChips.setBounds (area.removeFromTop (px (40.0f)));
 
     // A slim row holds TRACKS, EFFECTS and DOWNLIFTER above the slot that the

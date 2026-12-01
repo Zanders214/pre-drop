@@ -20,7 +20,8 @@ namespace Zanders
 
         setColour (juce::ResizableWindow::backgroundColourId, t.plate.mid);
 
-        setColour (juce::PopupMenu::backgroundColourId, t.plate.mid);
+        // Not quite opaque, so a menu's window can have rounded corners.
+        setColour (juce::PopupMenu::backgroundColourId, t.plate.mid.withAlpha ((juce::uint8) 254));
         setColour (juce::PopupMenu::textColourId, t.ink.regular);
         setColour (juce::PopupMenu::headerTextColourId, t.ink.muted);
         setColour (juce::PopupMenu::highlightedBackgroundColourId, t.key.top);
@@ -176,18 +177,136 @@ namespace Zanders
         Draw::fader (g, juce::Rectangle (x, y, width, height).toFloat(), sliderPos, theme(), uiScale);
     }
 
+    // Pop-up menus: a small plate. Sizes are the design's, at the face's scale.
+    namespace Menu
+    {
+        constexpr float border     = 4.0f;    // plate edge to the items
+        constexpr float itemHeight = 20.0f;
+        constexpr float headHeight = 18.0f;
+        constexpr float ruleHeight = 9.0f;
+        constexpr float gutter     = 20.0f;   // left of the text: the LED of a ticked item
+        constexpr float padRight   = 14.0f;
+        constexpr float radius     = 4.0f;
+    }
+
     void LookAndFeel::drawPopupMenuBackground (juce::Graphics& g, int width, int height)
     {
         const auto& t = theme();
+        const float s = uiScale;
+        const auto r = juce::Rectangle<int> (width, height).toFloat();
         g.setGradientFill (juce::ColourGradient::vertical (t.plate.top, 0.0f, t.plate.bottom, (float) height));
-        g.fillAll();
+        g.fillRoundedRectangle (r, Menu::radius * s);
+        // A bevel along the top edge, the plate's edge round it.
+        g.setColour (t.plate.bevel);
+        g.fillRect (r.reduced (Menu::radius * s, 0.0f).withHeight (Draw::hairline (s)).translated (0.0f, Draw::hairline (s)));
         g.setColour (t.plate.edge);
-        g.drawRect (0, 0, width, height);
+        g.drawRoundedRectangle (r.reduced (0.5f), Menu::radius * s, 1.0f);
+    }
+
+    int LookAndFeel::getPopupMenuBorderSize()
+    {
+        return juce::roundToInt (Menu::border * uiScale);
     }
 
     juce::Font LookAndFeel::getPopupMenuFont()
     {
-        return Fonts::legend (16.0f, false, 0.02f);
+        return Fonts::legend (13.0f * uiScale, false, 0.02f);
+    }
+
+    void LookAndFeel::getIdealPopupMenuItemSize (const juce::String& text, bool isSeparator, int standardMenuItemHeight,
+                                                 int& idealWidth, int& idealHeight)
+    {
+        const float s = uiScale;
+        if (standardMenuItemHeight < 0)
+        {
+            // A section header: JUCE adds half the height and a quarter of the width to this.
+            idealHeight = juce::roundToInt (Menu::headHeight * s / 1.5f);
+            idealWidth  = juce::roundToInt (juce::GlyphArrangement::getStringWidth (getPopupMenuFont(), text) + 8.0f * s);
+            return;
+        }
+        if (isSeparator)
+        {
+            idealWidth  = juce::roundToInt (40.0f * s);
+            idealHeight = juce::roundToInt (Menu::ruleHeight * s);
+            return;
+        }
+        idealHeight = juce::roundToInt (Menu::itemHeight * s);
+        idealWidth  = juce::roundToInt (juce::GlyphArrangement::getStringWidth (getPopupMenuFont(), text)
+                                        + (Menu::gutter + Menu::padRight) * s);
+    }
+
+    void LookAndFeel::drawPopupMenuItem (juce::Graphics& g, const juce::Rectangle<int>& area, bool isSeparator,
+                                         bool isActive, bool isHighlighted, bool isTicked, bool hasSubMenu,
+                                         const juce::String& text, const juce::String& shortcutKeyText,
+                                         const juce::Drawable* icon, const juce::Colour* textColour)
+    {
+        const auto& t = theme();
+        const float s = uiScale;
+        const auto r = area.toFloat();
+
+        if (isSeparator)
+        {
+            Draw::engravedLineH (g, r.getX() + 6.0f * s, r.getRight() - 6.0f * s,
+                                 std::floor (r.getCentreY() - Draw::hairline (s)), t, s);
+            return;
+        }
+
+        const bool lit = isHighlighted && isActive;
+        if (lit)
+        {
+            // The item under the mouse: a black key.
+            const auto key = r.reduced (2.0f * s, 1.0f * s);
+            g.setGradientFill (juce::ColourGradient::vertical (t.key.top, key.getY(), t.key.bottom, key.getBottom()));
+            g.fillRoundedRectangle (key, 2.5f * s);
+            g.setColour (t.key.edge);
+            g.drawRoundedRectangle (key.reduced (0.5f), 2.5f * s, 1.0f);
+        }
+
+        auto ink = lit ? t.key.legend : (textColour != nullptr ? *textColour : t.ink.regular);
+        if (! isActive)
+            ink = ink.withMultipliedAlpha (0.4f);
+
+        auto row = r.withTrimmedRight (Menu::padRight * 0.5f * s);
+        const auto gutter = row.removeFromLeft (Menu::gutter * s);
+        if (icon != nullptr)
+            icon->drawWithin (g, gutter.reduced (5.0f * s), juce::RectanglePlacement::centred, isActive ? 1.0f : 0.4f);
+        else if (isTicked)
+            Draw::led (g, gutter.getCentre().translated (1.0f * s, 0.0f), 6.0f * s, t.led.status, 1.0f, t, s);
+
+        if (hasSubMenu)
+        {
+            const auto arrow = row.removeFromRight (10.0f * s);
+            const auto c = arrow.getCentre();
+            juce::Path chevron;
+            chevron.startNewSubPath (c.x - 1.5f * s, c.y - 3.5f * s);
+            chevron.lineTo (c.x + 2.0f * s, c.y);
+            chevron.lineTo (c.x - 1.5f * s, c.y + 3.5f * s);
+            g.setColour (ink);
+            g.strokePath (chevron, juce::PathStrokeType (1.4f * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        }
+
+        const auto font = getPopupMenuFont();
+        g.setFont (font);
+        g.setColour (ink);
+        if (shortcutKeyText.isNotEmpty())
+        {
+            g.setFont (Fonts::legend (11.0f * s, false, 0.04f));
+            g.setColour (lit ? ink : t.ink.muted.withMultipliedAlpha (isActive ? 1.0f : 0.4f));
+            g.drawText (shortcutKeyText, row, juce::Justification::centredRight, false);
+            g.setFont (font);
+            g.setColour (ink);
+        }
+        g.drawFittedText (text, row.toNearestInt(), juce::Justification::centredLeft, 1, 0.9f);
+    }
+
+    void LookAndFeel::drawPopupMenuSectionHeader (juce::Graphics& g, const juce::Rectangle<int>& area, const juce::String& name)
+    {
+        // An engraved legend, as on the plate.
+        const auto& t = theme();
+        const float s = uiScale;
+        g.setFont (Fonts::legend (10.0f * s, true, 0.16f));
+        Draw::engravedText (g, name.toUpperCase(), area.toFloat().withTrimmedLeft (8.0f * s).withTrimmedTop (3.0f * s),
+                            juce::Justification::centredLeft, t.ink.muted, t, s);
     }
 
     juce::Rectangle<int> LookAndFeel::getTooltipBounds (const juce::String& tipText, juce::Point<int> screenPos,

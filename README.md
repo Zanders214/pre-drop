@@ -121,15 +121,19 @@ now.
 
 ## Presets
 
-The pill in the header (between the name and MAIN) holds the presets: pick one from
-its menu to load it, or choose **Save preset...**, **Export...** or **Import...**.
-**Init** at the top of the menu goes back to PreDrop's default sound (the noise
+The preset window in the header (between the name and MAIN) shows the preset in use. Its arrows load the
+previous and next preset in the folder; a click on the name opens the **presets panel**
+over the plug-in. The panel lists every preset (PreDrop's own marked FACTORY, an LED by
+the one in use): click one to load it and keep listening, double-click to load it and
+close the panel. Its keys: **SAVE AS** (asks for a name), **UPDATE** (saves the sound as
+it is now over the preset in use), **DELETE** (asks first), **IMPORT**, **EXPORT** and
+**FOLDER**. **Init** at the top of the list goes back to PreDrop's default sound (the noise
 riser and the built-in effects, every setting at its default). A
 preset is the sound: every effect's settings and depth, Mix, Output, the riser sample
 with its timing, and any VST3 reverb or delay with its own settings. It leaves Amount,
 the role and the track levels as they are. Presets are `.predrop` files in
 `~/Library/Audio/Presets/Zanders/PreDrop` on a Mac (the app-data folder's
-`Zanders/PreDrop/Presets` elsewhere; *Show presets folder* opens it). Export writes one
+`Zanders/PreDrop/Presets` elsewhere; *FOLDER* opens it). Export writes one
 anywhere, to share it; importing one loads it and keeps a copy in the folder. The
 name of the preset in use is saved with your set.
 
@@ -201,7 +205,7 @@ delays rarely have any).
 | **Amount**  | The macro. Drives the whole build-up from 0% (clean) to 100% (peak). |
 | **Mix**     | Global dry/wet so the build-up can sit under the source.             |
 | **Output**  | Output trim (dB) to tame the energy that piles up near the top.      |
-| **Presets** | The header pill beside the name: the preset in use, and a menu to load, save, export and import presets (see Presets above). |
+| **Presets** | The window in the header, between the name and MAIN: the preset in use, arrows to step through them, and the presets panel to load, save, update, delete, export and import presets (see Presets above). |
 | **MAIN / TRACK / RETURN** | The header pill: shows this PreDrop's role and opens a menu to change it (see above). |
 | **Tracks**  | On the main: what is linked, and each linked track's HPF / REV / DLY level. |
 | **Sources** | The pills under the knobs in EFFECTS: what each effect uses (reverb and delay: *BUILT-IN* or one of your VST3 effects; riser: *NOISE* or your own sample, which you can also drop anywhere on the plugin; high-pass: its slope). Each opens that effect's view. On TRACK / RETURN the reverb and delay pills choose their source directly. |
@@ -316,7 +320,8 @@ Source/
   RiserView.h                the RISER view: waveform with bars and beats, the riser's timing controls
   EffectView.h               the REVERB / DELAY / HIGH-PASS / DOWNLIFTER views: source and settings
   SettingKnob.h              a small knob for one effect setting, with its name and value
-  PresetButton.h             the header's preset pill and its menu (save, export, import)
+  PresetButton.h             the preset window (arrows, name) and the save / delete prompts
+  PresetPanel.h              the presets panel: the list and the save, update, delete, import, export keys
 Tests/
   PreDropEngineTests.cpp        framework-free DSP tests + UI/DSP coupling check
   PreDropVisualModelTests.cpp   framework-free tests for the editor's numeric model
