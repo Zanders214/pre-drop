@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796126564521,
+  "lastUpdate": 1796128192795,
   "repoUrl": "https://github.com/Zanders214/pre-drop",
   "entries": {
     "ZandersPreDrop DSP": [
@@ -985,6 +985,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "DSP load @48k/512",
             "value": 0.27,
+            "unit": "%"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "152227414+Zanders214@users.noreply.github.com",
+            "name": "Dennis Zanders",
+            "username": "Zanders214"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "16404abf249c9f4236cc83d1d2245bc5ecbc539e",
+          "message": "Merge pull request #33 from Zanders214/claude/preset-panel\n\nExplain closing the presets panel and when UPDATE and DELETE are off",
+          "timestamp": "2026-12-01T13:26:57+01:00",
+          "tree_id": "84136759a383e19e85b064d24b380ff4c3bc765b",
+          "url": "https://github.com/Zanders214/pre-drop/commit/16404abf249c9f4236cc83d1d2245bc5ecbc539e"
+        },
+        "date": 1796128192209,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "processBlock",
+            "value": 29154.084,
+            "unit": "ns/block"
+          },
+          {
+            "name": "DSP load @48k/512",
+            "value": 0.273,
             "unit": "%"
           }
         ]
