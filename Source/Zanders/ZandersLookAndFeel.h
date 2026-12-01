@@ -9,20 +9,35 @@
         button's toggle state is on; setLamp() picks a round status lamp or
         none instead. Keys come in two sizes: regular (designed 18 px tall)
         and compact (14 px, setCompactKey()); the key helpers give a key's
-        legend font and the room its lamp and padding take, so a label can
-        be fitted to it.
+        legend font and the room its lamp and padding take (see KeyLegend), so
+        a label can be fitted to it.
       - Rotary slider: a knurled knob with a spun-metal cap and a red pointer.
         setDial() makes it a plug-in's main knob: the engraved 0 to 10 scale,
         and under it the slider's name with its position as a percentage.
       - Linear slider: a fader in a groove.
-      - Menus, tooltips, text fields and labels being edited, in the theme's
-        colours.
+      - Pop-up menus: a small plate with rounded corners, compact condensed
+        items, engraved section headers and dividers, a lit LED by the
+        ticked item and a black key behind the one under the mouse.
+      - Tooltips, text fields and labels being edited, in the theme's colours.
 
     Set it on the editor so every child picks it up. It follows the theme by
     itself; the editor then calls sendLookAndFeelChange() and repaints.
 */
 namespace Zanders
 {
+    /** A push key's legend: its font, and labels fitted to the room it leaves.
+        Regular keys are designed 18 px tall, compact ones 14 px. */
+    struct KeyLegend
+    {
+        /** A key's own scale: its height over the design's 18 px (14 px compact). */
+        static float scale (bool compact, float heightPx)  { return heightPx / (compact ? 14.0f : 18.0f); }
+        static juce::Font font (bool compact, float scale);
+        /** The room a key's lamp, gap and padding take. */
+        static float chrome (bool compact, float scale)    { return (compact ? 15.0f : 30.0f) * scale; }
+        /** `label` shortened with an ellipsis until it fits a key `widthPx` wide. */
+        static juce::String fit (const juce::String& label, bool compact, float widthPx, float scale);
+    };
+
     class LookAndFeel final : public juce::LookAndFeel_V4,
                               private ThemeManager::Listener
     {
@@ -36,13 +51,14 @@ namespace Zanders
 
         static void  setCompactKey (juce::Button& b)          { b.getProperties().set (compactKey, true); }
         static bool  isCompactKey (const juce::Button& b)     { return b.getProperties()[compactKey]; }
-        /** A key's own scale: its height over the design's 18 px (14 px compact). */
-        static float keyScale (bool compact, float heightPx)  { return heightPx / (compact ? 14.0f : 18.0f); }
-        static juce::Font keyLegendFont (bool compact, float scale);
-        /** The room a key's lamp, gap and padding take. */
-        static float keyChrome (bool compact, float scale)    { return (compact ? 15.0f : 30.0f) * scale; }
-        /** `label` shortened with an ellipsis until it fits a key `widthPx` wide. */
-        static juce::String fitKeyLabel (const juce::String& label, bool compact, float widthPx, float scale);
+
+        /** Shows `menu` from `target`, drawn in the target's look: JUCE otherwise
+            draws a pop-up menu in the app's default look, whatever opened it. */
+        static void showMenu (juce::PopupMenu menu, juce::Component& target, std::function<void (int)> onChosen)
+        {
+            menu.setLookAndFeel (&target.getLookAndFeel());
+            menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&target), std::move (onChosen));
+        }
 
         LookAndFeel();
         ~LookAndFeel() override;
@@ -65,6 +81,14 @@ namespace Zanders
 
         void drawPopupMenuBackground (juce::Graphics&, int width, int height) override;
         juce::Font getPopupMenuFont() override;
+        void drawPopupMenuItem (juce::Graphics&, const juce::Rectangle<int>& area, bool isSeparator, bool isActive,
+                                bool isHighlighted, bool isTicked, bool hasSubMenu, const juce::String& text,
+                                const juce::String& shortcutKeyText, const juce::Drawable* icon,
+                                const juce::Colour* textColour) override;
+        void drawPopupMenuSectionHeader (juce::Graphics&, const juce::Rectangle<int>& area, const juce::String& name) override;
+        void getIdealPopupMenuItemSize (const juce::String& text, bool isSeparator, int standardMenuItemHeight,
+                                        int& idealWidth, int& idealHeight) override;
+        int  getPopupMenuBorderSize() override;
         void drawTooltip (juce::Graphics&, const juce::String& text, int width, int height) override;
         juce::Rectangle<int> getTooltipBounds (const juce::String& tipText, juce::Point<int> screenPos,
                                                juce::Rectangle<int> parentArea) override;

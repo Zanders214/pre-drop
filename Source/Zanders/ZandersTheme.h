@@ -3,6 +3,9 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <juce_data_structures/juce_data_structures.h>
 
+#include <map>
+#include <tuple>
+
 /**
     Zanders Plugins Designs: the rack-hardware look every Zanders plug-in shares.
 
@@ -239,11 +242,29 @@ namespace Zanders
             return f;
         }
 
+        /** How wide `text` is in `font`, in px. Message thread only.
+
+            Shaping a line (HarfBuzz / CoreText) is slow next to everything else
+            a key paints, and the same legends are measured on every repaint, so
+            the widths are remembered (a few hundred at most). */
         inline float width (const juce::Font& font, const juce::String& text)
         {
+            using Key = std::tuple<juce::String, juce::String, float, float, float, juce::String>;
+            static std::map<Key, float> widths;
+
+            Key key { font.getTypefaceName(), font.getTypefaceStyle(), font.getHeight(),
+                      font.getExtraKerningFactor(), font.getHorizontalScale(), text };
+            if (const auto known = widths.find (key); known != widths.end())
+                return known->second;
+
             juce::GlyphArrangement arrangement;
             arrangement.addLineOfText (font, text, 0.0f, 0.0f);
-            return arrangement.getBoundingBox (0, -1, true).getWidth();
+            const float w = arrangement.getBoundingBox (0, -1, true).getWidth();
+
+            if (widths.size() >= 256)
+                widths.clear();
+            widths.emplace (std::move (key), w);
+            return w;
         }
 
         /** `text` cut with an ellipsis until it fits `room` px (never wrapped or shrunk). */

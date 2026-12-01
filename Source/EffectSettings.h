@@ -120,6 +120,35 @@ struct EffectSettings
         return juce::jlimit (0.001, maxDelaySeconds, seconds);
     }
 
+    /** delaySeconds() in samples at `sampleRate`, at least one. */
+    double delaySamples (double bpm, double sampleRate) const noexcept
+    {
+        return juce::jlimit (1.0, maxDelaySeconds * sampleRate, delaySeconds (bpm) * sampleRate);
+    }
+
+    /** How long the built-in reverb and delay ring on once the input stops, at
+        `bpm`: until they have fallen 60 dB. Their SIZE and FEEDBACK are the
+        most Amount takes them to, so this is the longest. */
+    double tailSeconds (double bpm) const noexcept
+    {
+        constexpr double sixtyDb = -6.907755278982137;   // ln (0.001)
+
+        // juce::Reverb (Freeverb): each comb feeds back size x 0.28 + 0.7, the
+        // longest every 1617 + 23 samples at 44.1 kHz (it keeps those times at
+        // any rate). DAMPING only shortens the highs.
+        const double combFeedback = (double) (*this)[Id::reverbSize] * 0.28 + 0.7;
+        const double longestComb  = (1617.0 + 23.0) / 44100.0;
+        const double reverb = (*this)[Id::reverbPreDelay] / 1000.0
+                            + longestComb * sixtyDb / std::log (combFeedback);
+
+        // The delay: each echo comes back at FEEDBACK times the one before.
+        const double echo     = delaySeconds (bpm);
+        const double feedback = (*this)[Id::delayFeedback];
+        const double delay    = echo * (1.0 + (feedback > 0.0 ? sixtyDb / std::log (feedback) : 0.0));
+
+        return std::max (reverb, delay);
+    }
+
     bool  hpfSteep() const noexcept  { return isOn (Id::hpfSlope); }
 
     /** The high-pass's Q: 0.71 (flat, no peak) up to 8.5 at full resonance. */

@@ -8,55 +8,55 @@
 #include "PluginProcessor.h"
 #include "PreDropLookAndFeel.h"
 #include "PreDropTheme.h"
+#include "PresetPanel.h"
 
 /**
-    PresetNamePrompt: asks for a preset's name, over the editor (drawn inside
-    it rather than as a window of its own, which a plug-in's host could put
-    behind itself). Return saves, Escape cancels; SAVE reads REPLACE when a
-    preset of that name exists.
+    PresetPrompt: a small plate over the editor (drawn inside it rather than as
+    a window of its own, which a plug-in's host could put behind itself), with
+    a title, what the prompt shows (contentHeight() tall) and a CANCEL and a
+    confirm key. Return confirms, Escape cancels.
 */
-class PresetNamePrompt final : public juce::Component
+class PresetPrompt : public juce::Component
 {
 public:
-    PresetNamePrompt (const PresetManager& p, const juce::String& name, juce::LookAndFeel& pills) : presets (p)
+    PresetPrompt (juce::String titleText, juce::String confirmText, float contentHeight, juce::LookAndFeel& pills)
+        : title (std::move (titleText)), contentUnits (contentHeight)
     {
-        using namespace PreDrop;
-        nameField.setText (name, false);
-        nameField.setSelectAllWhenFocused (true);
-        // A black window; its colours come from the look-and-feel and follow the theme.
-        nameField.onReturnKey = [this] { finish (1); };
-        nameField.onEscapeKey = [this] { finish (0); };
-        nameField.onTextChange = [this] { update(); };
-        addAndMakeVisible (nameField);
-
-        for (auto* b : { &saveButton, &cancelButton })
+        for (auto* b : { &confirmButton, &cancelButton })
         {
             b->setLookAndFeel (&pills);
             PreDropLookAndFeel::setCompactKey (*b);
             addAndMakeVisible (*b);
         }
         cancelButton.setButtonText ("CANCEL");
-        cancelButton.onClick = [this] { finish (0); };
-        saveButton.onClick   = [this] { finish (1); };
-        update();
+        cancelButton.onClick  = [this] { finish (0); };
+        confirmButton.setButtonText (confirmText);
+        confirmButton.onClick = [this] { finish (1); };
+        setWantsKeyboardFocus (true);
     }
 
-    ~PresetNamePrompt() override
+    ~PresetPrompt() override
     {
-        for (auto* b : { &saveButton, &cancelButton })
+        for (auto* b : { &confirmButton, &cancelButton })
             b->setLookAndFeel (nullptr);
     }
 
-    /** Called with 1 to save, 0 to cancel. */
+    /** Called with 1 to confirm, 0 to cancel. */
     void setOnFinish (std::function<void (int)> callback) { onFinish = std::move (callback); }
 
-    juce::TextEditor& field() noexcept       { return nameField; }
-    juce::TextButton& save() noexcept        { return saveButton; }
+    juce::TextButton& confirm() noexcept { return confirmButton; }
 
-    void focus()
+    virtual void focus()
     {
         if (isShowing())
-            nameField.grabKeyboardFocus();
+            grabKeyboardFocus();
+    }
+
+    bool keyPressed (const juce::KeyPress& key) override
+    {
+        if (key == juce::KeyPress::returnKey)  { finish (1); return true; }
+        if (key == juce::KeyPress::escapeKey)  { finish (0); return true; }
+        return false;
     }
 
     void paint (juce::Graphics& g) override
@@ -80,24 +80,24 @@ public:
         g.strokePath (shape, juce::PathStrokeType (juce::jmax (1.0f, s)));
 
         g.setFont (Fonts::sans (11.0f * s, true, 0.16f));
-        Zanders::Draw::engravedText (g, "SAVE PRESET", titleArea.toFloat(), juce::Justification::centredLeft, t.ink.regular, t, s);
+        Zanders::Draw::engravedText (g, title, titleArea.toFloat(), juce::Justification::centredLeft, t.ink.regular, t, s);
+        paintContent (g);
     }
 
     void resized() override
     {
         const float s = scale();
-        const auto px = [s] (float v) { return (int) std::round (v * s); };
-        panel = getLocalBounds().withSizeKeepingCentre (px (260.0f), px (104.0f));
+        panel = getLocalBounds().withSizeKeepingCentre (px (260.0f), px (78.0f + contentUnits));
         auto area = panel.reduced (px (14.0f), px (12.0f));
         titleArea = area.removeFromTop (px (14.0f));
         area.removeFromTop (px (8.0f));
-        nameField.setFont (PreDrop::Fonts::sans (13.0f * s, false, 0.0f));
-        nameField.setBounds (area.removeFromTop (px (26.0f)));
+        content = area.removeFromTop (px (contentUnits));
         area.removeFromTop (px (10.0f));
         auto row = area.removeFromTop (px (16.0f));
-        saveButton.setBounds (row.removeFromRight (px (84.0f)));
+        confirmButton.setBounds (row.removeFromRight (px (84.0f)));
         row.removeFromRight (px (8.0f));
         cancelButton.setBounds (row.removeFromRight (px (84.0f)));
+        layoutContent (s);
     }
 
     void parentSizeChanged() override
@@ -106,212 +106,426 @@ public:
             setBounds (parent->getLocalBounds());
     }
 
-private:
-    float scale() const noexcept { return (float) getWidth() / 360.0f; }
-
-    void update()
+protected:
+    /** Draws what the prompt shows into `content`. */
+    virtual void paintContent (juce::Graphics&)
     {
-        const auto name = nameField.getText().trim();
-        saveButton.setButtonText (name.isNotEmpty() && presets.fileFor (name).existsAsFile() ? "REPLACE" : "SAVE");
-        saveButton.setEnabled (juce::File::createLegalFileName (name).isNotEmpty());
+        // Nothing by default: a prompt with only a field draws nothing of its own.
     }
+    /** Lays out what the prompt shows in `content`, at scale `s`. */
+    virtual void layoutContent (float /*s*/)
+    {
+        // Nothing by default: a prompt with only a message has no parts to place.
+    }
+
+    float scale() const noexcept { return (float) getWidth() / 360.0f; }
+    int   px (float v) const     { return (int) std::round (v * scale()); }
 
     void finish (int result) const
     {
-        if (result == 1 && ! saveButton.isEnabled())
+        if (result == 1 && ! confirmButton.isEnabled())
             return;
         if (onFinish != nullptr)
             onFinish (result);   // deletes this
     }
 
-    const PresetManager& presets;
-    juce::TextEditor     nameField;
-    juce::TextButton     saveButton;
+    /** Where what the prompt shows goes, in this component. */
+    juce::Rectangle<int> getContent() const noexcept { return content; }
+
+private:
+    juce::Rectangle<int> content;
+    const juce::String   title;
+    const float          contentUnits;   // the content's height, at the editor's 360 px width
+    juce::TextButton     confirmButton;
     juce::TextButton     cancelButton;
     juce::Rectangle<int> panel;
     juce::Rectangle<int> titleArea;
-    std::function<void (int)> onFinish;   // with 1 to save, 0 to cancel
+    std::function<void (int)> onFinish;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PresetPrompt)
+};
+
+/**
+    PresetNamePrompt: asks for a preset's name. SAVE reads REPLACE when a
+    preset of that name exists.
+*/
+class PresetNamePrompt final : public PresetPrompt
+{
+public:
+    PresetNamePrompt (const PresetManager& p, const juce::String& name, juce::LookAndFeel& pills)
+        : PresetPrompt ("SAVE PRESET", "SAVE", 26.0f, pills), presets (p)
+    {
+        nameField.setText (name, false);
+        nameField.setSelectAllWhenFocused (true);
+        // A black window; its colours come from the look-and-feel and follow the theme.
+        nameField.onReturnKey = [this] { finish (1); };
+        nameField.onEscapeKey = [this] { finish (0); };
+        nameField.onTextChange = [this] { update(); };
+        addAndMakeVisible (nameField);
+        update();
+    }
+
+    juce::TextEditor& field() noexcept { return nameField; }
+    juce::TextButton& save() noexcept  { return confirm(); }
+
+    void focus() override
+    {
+        if (isShowing())
+            nameField.grabKeyboardFocus();
+    }
+
+private:
+    void layoutContent (float s) override
+    {
+        nameField.setFont (PreDrop::Fonts::sans (13.0f * s, false, 0.0f));
+        nameField.setBounds (getContent());
+    }
+
+    void update()
+    {
+        const auto name = nameField.getText().trim();
+        confirm().setButtonText (name.isNotEmpty() && presets.fileFor (name).existsAsFile() ? "REPLACE" : "SAVE");
+        confirm().setEnabled (juce::File::createLegalFileName (name).isNotEmpty());
+    }
+
+    const PresetManager& presets;
+    juce::TextEditor     nameField;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PresetNamePrompt)
 };
 
-/**
-    PresetButton: the header's preset window. It shows the preset last saved or
-    loaded (PRESETS before there is one) and opens a menu: Init (back to the
-    default sound), the saved presets,
-    Save preset... (asks for a name over the editor), Export... and Import...
-    (any .predrop file, kept in the presets folder too) and the folder itself.
-*/
-class PresetButton final : public juce::TextButton
+/** PresetDeletePrompt: asks before a preset is deleted, naming it. */
+class PresetDeletePrompt final : public PresetPrompt
 {
 public:
-    PresetButton (PreDropAudioProcessor& p, juce::LookAndFeel& pills) : presets (p.getPresets())
+    PresetDeletePrompt (const juce::String& presetName, juce::LookAndFeel& pills)
+        : PresetPrompt ("DELETE PRESET", "DELETE", 32.0f, pills), name (presetName)
     {
-        setLookAndFeel (&pills);
-        PreDropLookAndFeel::setCompactKey (*this);
-        setPaintingIsUnclipped (true);
+    }
+
+    const juce::String& getPresetName() const noexcept { return name; }
+
+    /** The question asked. */
+    juce::String getMessage() const { return "Delete \"" + name + "\" from your presets? This can't be undone."; }
+
+private:
+    void paintContent (juce::Graphics& g) override
+    {
+        g.setFont (PreDrop::Fonts::sans (12.0f * scale(), false, 0.0f));
+        g.setColour (Zanders::theme().ink.regular);
+        g.drawFittedText (getMessage(), getContent(), juce::Justification::centredLeft, 2, 1.0f);
+    }
+
+    const juce::String name;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PresetDeletePrompt)
+};
+
+/**
+    PresetButton: the preset window in the header, beside the name. The
+    name of the preset in use (PRESETS before there is one) sits between two
+    arrows: they load the one before or after it in the folder, round from
+    the last to the first; the name opens the presets panel (PresetPanel)
+    over the editor. The panel's keys save (asking for a name), update,
+    delete (asking first), import and export .predrop files (any, kept in the
+    presets folder too) and show the folder.
+*/
+class PresetButton final : public juce::Component
+{
+public:
+    PresetButton (PreDropAudioProcessor& p, juce::LookAndFeel& pills) : presets (p.getPresets()), keys (pills)
+    {
         setComponentID ("presets");
-        setTooltip ("Presets: save the sound (effects, their settings, Mix, Output and the riser), "
-                    "load one, or export and import .predrop files.");
-        onClick = [this] { showMenu(); };
+        setPaintingIsUnclipped (true);
+        for (auto* b : { &previous, &next, &name })
+            addAndMakeVisible (*b);
+        previous.setTitle ("Previous preset");
+        next.setTitle ("Next preset");
+        previous.onClick = [this] { step (-1); };
+        next.onClick     = [this] { step (1); };
+        name.onClick     = [this] { openPanel(); };
+        name.setTooltip ("Presets: save the sound (effects, their settings, Mix, Output and the riser), "
+                         "load, update or delete one, or export and import .predrop files.");
+        previous.setTooltip ("The previous preset");
+        next.setTooltip ("The next preset");
         refresh();
     }
 
-    ~PresetButton() override { setLookAndFeel (nullptr); }
+    ~PresetButton() override
+    {
+        prompt.reset();
+        panel.reset();
+    }
 
-    /** Drawn as the preset window: a black window cut into the plate, the name
-        in warm white, a chevron at the right. */
-    void paintButton (juce::Graphics& g, bool highlighted, bool down) override
+    /** The window cut into the plate, the arrows at its ends and the name between them. */
+    void paint (juce::Graphics& g) override
     {
         const auto& t = Zanders::theme();
-        const auto h = (float) getHeight();
-        const float k = h / 16.0f;
+        const float k = (float) getHeight() / 18.0f;
         const auto r = getLocalBounds().toFloat().withTrimmedBottom (juce::jmax (1.0f, k));
-        Zanders::Draw::recess (g, r, 2.0f * k, t.cut.window, t, k);
-        if (highlighted || down)
+        Zanders::Draw::recess (g, r, 3.0f * k, t.cut.window, t, k);
+
+        if (name.isOver() || name.isDown())
         {
-            g.setColour (juce::Colours::white.withAlpha (down ? 0.08f : 0.05f));
-            g.fillRoundedRectangle (r, 2.0f * k);
+            g.setColour (juce::Colours::white.withAlpha (name.isDown() ? 0.08f : 0.05f));
+            g.fillRect (name.getBounds().toFloat().withTrimmedBottom (juce::jmax (1.0f, k)));
+        }
+        for (const auto* arrow : { &previous, &next })
+        {
+            const auto a = arrow->getBounds().toFloat().withTrimmedBottom (juce::jmax (1.0f, k));
+            const bool left = arrow == &previous;
+            if (arrow->isOver() || arrow->isDown())
+            {
+                g.setColour (juce::Colours::white.withAlpha (arrow->isDown() ? 0.08f : 0.05f));
+                g.fillRoundedRectangle (a, 3.0f * k);
+            }
+            const auto c = a.getCentre();
+            juce::Path chevron;
+            const float d = left ? 1.0f : -1.0f;
+            chevron.startNewSubPath (c.x + 2.0f * k * d, c.y - 4.0f * k);
+            chevron.lineTo (c.x - 2.0f * k * d, c.y);
+            chevron.lineTo (c.x + 2.0f * k * d, c.y + 4.0f * k);
+            g.setColour (arrow->isOver() ? t.key.legend : t.cut.idle);
+            g.strokePath (chevron, juce::PathStrokeType (1.5f * k, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
         }
 
-        g.setFont (windowFont (h));
+        g.setFont (windowFont ((float) getHeight()));
         g.setColour (t.key.legend);
-        g.drawText (getButtonText(), r.withTrimmedLeft (textLeft * k).withTrimmedRight (textRight * k),
-                    juce::Justification::centredLeft, false);
+        g.drawText (label, name.getBounds().toFloat(), juce::Justification::centred, false);
+    }
 
-        juce::Path chevron;
-        const juce::Point c (r.getRight() - 6.5f * k, r.getCentreY());
-        chevron.addTriangle (c.x - 3.5f * k, c.y - 2.0f * k, c.x + 3.5f * k, c.y - 2.0f * k, c.x, c.y + 3.0f * k);
-        g.fillPath (chevron);
+    void resized() override
+    {
+        auto r = getLocalBounds();
+        const int arrowW = juce::roundToInt ((float) getHeight() * 1.05f);
+        previous.setBounds (r.removeFromLeft (arrowW));
+        next.setBounds (r.removeFromRight (arrowW));
+        name.setBounds (r);
+        fitLabel();
     }
 
     /** Follows the current preset's name. From the editor's timer. */
     void refresh()
     {
-        const auto name = presets.getCurrentName();
-        if (name == shownName)
+        const auto current = presets.getCurrentName();
+        if (current == shownName)
             return;
-        shownName = name;
+        shownName = current;
         fitLabel();
+        if (panel != nullptr)
+            panel->reload();
     }
 
-    void resized() override
-    {
-        juce::TextButton::resized();
-        fitLabel();
-    }
+    /** The name shown (upper case, shortened to fit). */
+    const juce::String& getLabel() const noexcept { return label; }
 
-    // The menu's item ids; choose() acts on one as if it had been picked.
-    static constexpr int saveId        = 1;
-    static constexpr int exportId      = 2;
-    static constexpr int importId      = 3;
-    static constexpr int folderId      = 4;
-    static constexpr int initId        = 5;
-    static constexpr int firstPresetId = 100;   // + index into the saved presets
+    juce::Button& previousArrow() noexcept { return previous; }
+    juce::Button& nextArrow() noexcept     { return next; }
+    juce::Button& nameKey() noexcept       { return name; }
 
-    /** The menu the pill opens (built apart from showing it, so it can be
-        checked without a screen). Re-reads the presets folder. */
-    juce::PopupMenu buildMenu()
+    /** Loads the preset `delta` places from the one in use (round the ends);
+        with none in use, the first going forward or the last going back. */
+    void step (int delta)
     {
         presets.installFactoryPresets();   // the first time only
-        listed = presets.getPresets();
-
-        juce::PopupMenu menu;
-        menu.addItem (initId, "Init (the default sound)");
-        menu.addSeparator();
-        menu.addSectionHeader ("Presets");
-        if (listed.isEmpty())
-            menu.addItem (-1, "None saved yet", false);
-        for (int i = 0; i < listed.size(); ++i)
-        {
-            const auto name = listed[i].getFileNameWithoutExtension();
-            menu.addItem (firstPresetId + i, name, true, name == shownName);
-        }
-        menu.addSeparator();
-        menu.addItem (saveId, "Save preset...");
-        menu.addItem (exportId, "Export...");
-        menu.addItem (importId, "Import...");
-        menu.addSeparator();
-        menu.addItem (folderId, "Show presets folder", presets.getFolder().isDirectory());
-        return menu;
+        const auto files = presets.getPresets();
+        if (files.isEmpty())
+            return;
+        int index = -1;
+        for (int i = 0; i < files.size(); ++i)
+            if (files[i].getFileNameWithoutExtension() == presets.getCurrentName())
+                index = i;
+        const int count = files.size();
+        int to = ((index + delta) % count + count) % count;
+        if (index < 0)
+            to = delta > 0 ? 0 : count - 1;   // none in use: the first or the last
+        report (presets.load (files[to]), "Couldn't load that preset");
+        refresh();
     }
 
-    void choose (int itemId)
+    /** Opens the presets panel over the editor. */
+    PresetPanel& openPanel()
     {
-        if (itemId == saveId)
+        auto* editor = face();
+        PresetPanel::Handlers handlers;
+        handlers.load = [this] (const juce::File& file)
+        {
+            if (file == juce::File())
+                presets.loadInit();
+            else
+                report (presets.load (file), "Couldn't load that preset");
+            refresh();
+        };
+        handlers.key    = [this] (PresetPanel::Key key) { press (key); };
+        handlers.closed = [this] { closePanelSoon(); };
+        panel = std::make_unique<PresetPanel> (presets, std::move (handlers));
+        editor->addAndMakeVisible (*panel);
+        panel->setBounds (editor->getLocalBounds());
+        const float s = (float) editor->getWidth() / 360.0f;
+        panel->setAnchor ((float) editor->getLocalArea (this, getLocalBounds()).getBottom() / s + 6.0f);
+        panel->focus();
+        return *panel;
+    }
+
+    void closePanel()
+    {
+        panel.reset();
+    }
+
+    /** Closes the panel once the call that asked for it has returned (it may be the panel's own). */
+    void closePanelSoon()
+    {
+        juce::Component::SafePointer<PresetButton> safe (this);
+        juce::MessageManager::callAsync ([safe]
+        {
+            if (auto* button = safe.getComponent())
+                button->closePanel();
+        });
+    }
+
+    PresetPanel* getPanel() noexcept { return panel.get(); }
+
+    /** What a panel key does. */
+    void press (PresetPanel::Key key)
+    {
+        using Key = PresetPanel::Key;
+        if (key == Key::save)
             startNaming();
-        else if (itemId == exportId)
-            chooseExportFile();
-        else if (itemId == importId)
+        else if (key == Key::update)
+            report (presets.update(), "Couldn't update the preset");
+        else if (key == Key::remove)
+            startDeleting();
+        else if (key == Key::importFile)
             chooseImportFile();
-        else if (itemId == folderId)
+        else if (key == Key::exportFile)
+            chooseExportFile();
+        else if (key == Key::folder)
             presets.getFolder().revealToUser();
-        else if (itemId == initId)
-            presets.loadInit();
-        else if (itemId >= firstPresetId && itemId - firstPresetId < listed.size())
-            report (presets.load (listed[itemId - firstPresetId]), "Couldn't load that preset");
         refresh();
+        reloadPanel();
     }
 
     /** Saves under `name` (replacing a preset of that name). */
-    void saveAs (const juce::String& name)
+    void saveAs (const juce::String& newName)
     {
-        report (presets.save (name), "Couldn't save the preset");
+        report (presets.save (newName), "Couldn't save the preset");
         refresh();
+        reloadPanel();
     }
 
-    /** Opens the name prompt over the editor, offering the current name;
-        finishNaming() closes it, saving on 1. */
+    /** Opens the name prompt over the editor (and the panel), offering the
+        current name; finishNaming() closes it, saving on 1. */
     PresetNamePrompt& startNaming()
     {
-        auto* editor = getTopLevelComponent();
-        prompt = std::make_unique<PresetNamePrompt> (presets, shownName, getLookAndFeel());
-        prompt->setOnFinish ([this] (int result) { finishNaming (result); });
-        editor->addAndMakeVisible (*prompt);
-        prompt->setBounds (editor->getLocalBounds());
-        prompt->focus();
-        return *prompt;
+        auto& naming = show (std::make_unique<PresetNamePrompt> (presets, shownName, keys));
+        naming.setOnFinish ([this] (int result) { finishNaming (result); });
+        return naming;
     }
 
     void finishNaming (int result)
     {
-        if (prompt == nullptr)
+        auto* naming = getPrompt();
+        if (naming == nullptr)
             return;
-        const auto name = prompt->field().getText();
+        const auto newName = naming->field().getText();
         prompt.reset();
         if (result == 1)
-            saveAs (name);
+            saveAs (newName);
+        afterPrompt();
     }
 
-    PresetNamePrompt* getPrompt() noexcept { return prompt.get(); }
+    /** Asks over the editor before deleting the current preset (nothing if it
+        isn't saved); finishDeleting() closes it, deleting on 1. */
+    PresetDeletePrompt* startDeleting()
+    {
+        if (! presets.currentIsSaved())
+            return nullptr;
+        auto& deleting = show (std::make_unique<PresetDeletePrompt> (presets.getCurrentName(), keys));
+        deleting.setOnFinish ([this] (int result) { finishDeleting (result); });
+        return &deleting;
+    }
+
+    void finishDeleting (int result)
+    {
+        const auto* deleting = getDeletePrompt();
+        if (deleting == nullptr)
+            return;
+        const auto doomed = deleting->getPresetName();
+        prompt.reset();
+        if (result == 1)
+            report (presets.remove (doomed), "Couldn't delete the preset");
+        afterPrompt();
+    }
+
+    PresetNamePrompt*   getPrompt() noexcept       { return dynamic_cast<PresetNamePrompt*> (prompt.get()); }
+    PresetDeletePrompt* getDeletePrompt() noexcept { return dynamic_cast<PresetDeletePrompt*> (prompt.get()); }
 
 private:
-    void fitLabel()
+    /** A part of the window that clicks: painted by the window. */
+    struct Zone final : public juce::Button
     {
-        const auto label = shownName.isEmpty() ? juce::String ("PRESETS") : shownName.toUpperCase();
-        if (getWidth() > 0)
-            setButtonText (Zanders::Fonts::fitted (windowFont ((float) getHeight()), label,
-                                                   (float) getWidth() - (textLeft + textRight) * (float) getHeight() / 16.0f));
-        else
-            setButtonText (label);
+        Zone() : juce::Button ({}) {}
+        void paintButton (juce::Graphics&, bool, bool) override
+        {
+            // Nothing: PresetButton::paint draws every zone, so the window reads as one part.
+        }
+        void buttonStateChanged() override
+        {
+            if (auto* parent = getParentComponent())
+                parent->repaint();
+        }
+    };
+
+    /** Puts a prompt over the editor, replacing any other. */
+    template <typename Prompt>
+    Prompt& show (std::unique_ptr<Prompt> made)
+    {
+        auto& shown = *made;
+        prompt = std::move (made);
+        auto* editor = face();
+        editor->addAndMakeVisible (shown);
+        shown.setBounds (editor->getLocalBounds());
+        shown.focus();
+        return shown;
     }
 
-    void showMenu()
+    /** The editor the prompts and the panel go over (in a standalone app, not its window). */
+    juce::Component* face()
     {
-        buildMenu().showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this),
-                                   [safe = juce::Component::SafePointer (this)] (int choice)
-        {
-            if (safe != nullptr && choice > 0)
-                safe->choose (choice);
-        });
+        if (auto* editor = findParentComponentOfClass<juce::AudioProcessorEditor>())
+            return editor;
+        return getTopLevelComponent();
+    }
+
+    void afterPrompt()
+    {
+        refresh();
+        reloadPanel();
+        if (panel != nullptr)
+            panel->focus();
+    }
+
+    void reloadPanel()
+    {
+        if (panel != nullptr)
+            panel->reload();
+    }
+
+    void fitLabel()
+    {
+        const auto text = shownName.isEmpty() ? juce::String ("PRESETS") : shownName.toUpperCase();
+        name.setTitle ("Presets: " + (shownName.isEmpty() ? juce::String ("none in use") : shownName));
+        label = name.getWidth() > 0 ? Zanders::Fonts::fitted (windowFont ((float) getHeight()), text, (float) name.getWidth() - 8.0f)
+                                    : text;
+        repaint();
     }
 
     void chooseExportFile()
     {
-        const auto name = shownName.isNotEmpty() ? shownName : juce::String ("PreDrop preset");
+        const auto fileName = shownName.isNotEmpty() ? shownName : juce::String ("PreDrop preset");
         chooser = std::make_unique<juce::FileChooser> ("Export the preset",
                                                        juce::File::getSpecialLocation (juce::File::userDesktopDirectory)
-                                                           .getChildFile (juce::File::createLegalFileName (name) + PresetManager::fileExtension),
+                                                           .getChildFile (juce::File::createLegalFileName (fileName) + PresetManager::fileExtension),
                                                        juce::String ("*") + PresetManager::fileExtension);
         chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
                                 | juce::FileBrowserComponent::warnAboutOverwriting,
@@ -332,6 +546,7 @@ private:
             {
                 report (safe->presets.importFrom (fc.getResult()), "Couldn't import that preset");
                 safe->refresh();
+                safe->reloadPanel();
             }
         });
     }
@@ -342,16 +557,19 @@ private:
             juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, title, error);
     }
 
-    // legend-window: 10 px at the window's 16 px, 0.08 em; 4 px in, 11 px kept for the chevron.
-    static juce::Font windowFont (float heightPx) { return PreDrop::Fonts::sans (10.0f * heightPx / 16.0f, true, 0.08f); }
-    static constexpr float textLeft  = 4.0f;
-    static constexpr float textRight = 11.0f;
+    // The window's legend: 11 px at its 18 px height, 0.12 em.
+    static juce::Font windowFont (float heightPx) { return PreDrop::Fonts::sans (11.0f * heightPx / 18.0f, true, 0.12f); }
 
     PresetManager&                     presets;
-    juce::Array<juce::File>            listed;
-    std::unique_ptr<PresetNamePrompt>  prompt;
+    juce::LookAndFeel&                 keys;     // the prompts' keys
+    Zone                               previous;
+    Zone                               next;
+    Zone                               name;
+    std::unique_ptr<PresetPrompt>      prompt;   // naming or deleting, over the editor
+    std::unique_ptr<PresetPanel>       panel;
     std::unique_ptr<juce::FileChooser> chooser;
     juce::String                       shownName { "?" };   // forces the first label
+    juce::String                       label;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PresetButton)
 };

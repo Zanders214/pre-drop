@@ -95,6 +95,88 @@ namespace Zanders::Draw
     }
 
     //==============================================================================
+    /**
+        Shadows and glows under a rectangle, rounded rectangle or ellipse, drawn
+        exactly as juce::DropShadow::drawForPath draws them but with the blurred
+        mask remembered, so a repaint only fills it. The blur is most of what a
+        key or a lit LED costs to paint.
+
+        The mask depends on the shape, where it sits, the blur, the offset and
+        the clip, but not on the colour, so a glow that brightens or dims keeps
+        it. A few hundred masks at most, each about the size of its shape.
+        Message thread only.
+    */
+    class ShadowCache final : public juce::DeletedAtShutdown
+    {
+    public:
+        enum class Shape { rectangle, roundedRectangle, ellipse };
+
+        ShadowCache() = default;
+        ~ShadowCache() override { clearSingletonInstance(); }
+
+        /** `cornerSize` is for a rounded rectangle only. */
+        void draw (juce::Graphics& g, Shape shape, juce::Rectangle<float> r, float cornerSize,
+                   const juce::DropShadow& shadow)
+        {
+            jassert (shadow.radius > 0);
+
+            juce::Path path;
+            if (shape == Shape::rectangle)
+                path.addRectangle (r);
+            else if (shape == Shape::ellipse)
+                path.addEllipse (r);
+            else
+                path.addRoundedRectangle (r, cornerSize);
+
+            // What drawForPath blurs: the shadow's area, cut to the clip. The
+            // blur reaches past the clip, so a different clip is a different mask.
+            const auto area = (path.getBounds().getSmallestIntegerContainer() + shadow.offset)
+                                  .expanded (shadow.radius + 1)
+                                  .getIntersection (g.getClipBounds().expanded (shadow.radius + 1));
+            if (area.getWidth() <= 2 || area.getHeight() <= 2)
+                return;
+
+            Key key { shape, r.getX(), r.getY(), r.getWidth(), r.getHeight(), cornerSize, shadow.radius,
+                      shadow.offset.x, shadow.offset.y, area.getX(), area.getY(), area.getWidth(), area.getHeight() };
+            auto mask = masks.find (key);
+            if (mask == masks.end())
+            {
+                if (masks.size() >= 256)
+                    masks.clear();
+
+                juce::Image shapeImage { juce::Image::SingleChannel, area.getWidth(), area.getHeight(), true };
+                {
+                    juce::Graphics sg (shapeImage);
+                    sg.setColour (juce::Colours::white);
+                    sg.fillPath (path, juce::AffineTransform::translation ((float) (shadow.offset.x - area.getX()),
+                                                                           (float) (shadow.offset.y - area.getY())));
+                }
+                juce::Image blurred;
+                juce::ImageEffects::applySingleChannelBoxBlurEffect (shadow.radius, shapeImage, blurred);
+                mask = masks.emplace (std::move (key), std::move (blurred)).first;
+            }
+
+            g.setColour (shadow.colour);
+            g.drawImageAt (mask->second, area.getX(), area.getY(), true);
+        }
+
+        JUCE_DECLARE_SINGLETON_SINGLETHREADED_MINIMAL_INLINE (ShadowCache)
+
+    private:
+        using Key = std::tuple<Shape, float, float, float, float, float, int, int, int, int, int, int, int>;
+        std::map<Key, juce::Image> masks;
+
+        JUCE_DECLARE_NON_COPYABLE (ShadowCache)
+    };
+
+    /** DropShadow::drawForPath for a rectangle, rounded rectangle or ellipse, from the ShadowCache. */
+    inline void shadow (juce::Graphics& g, ShadowCache::Shape shape, juce::Rectangle<float> r, float cornerSize,
+                        const juce::DropShadow& drop)
+    {
+        ShadowCache::getInstance()->draw (g, shape, r, cornerSize, drop);
+    }
+
+    //==============================================================================
     /** A signal LED in its socket. `level` 0 is off; 1 is fully lit. */
     inline void led (juce::Graphics& g, juce::Point<float> centre, float diameter, juce::Colour colour,
                      float level, const Theme& t, float s)
@@ -112,10 +194,8 @@ namespace Zanders::Draw
         if (level <= 0.001f)
             return;
 
-        juce::Path shape;
-        shape.addEllipse (lens);
-        juce::DropShadow (colour.withAlpha (0.85f * level), juce::jmax (1, juce::roundToInt (8.0f * s)), {})
-            .drawForPath (g, shape);
+        shadow (g, ShadowCache::Shape::ellipse, lens, 0.0f,
+                juce::DropShadow (colour.withAlpha (0.85f * level), juce::jmax (1, juce::roundToInt (8.0f * s)), {}));
 
         const juce::Point hot (lens.getX() + 0.35f * diameter, lens.getY() + 0.35f * diameter);
         juce::ColourGradient lit (juce::Colours::white.withAlpha (level), hot,
@@ -134,12 +214,10 @@ namespace Zanders::Draw
         const float w   = hairline (s);
         const float rad = radius * s;
 
-        juce::Path shape;
-        shape.addRoundedRectangle (r, rad);
-        juce::DropShadow (juce::Colours::black.withAlpha (pressed ? t.key.drop * 0.5f : t.key.drop),
-                          juce::jmax (1, juce::roundToInt (t.key.dropBlur * s)),
-                          { 0, juce::roundToInt ((pressed ? 1.0f : 2.0f) * s) })
-            .drawForPath (g, shape);
+        shadow (g, ShadowCache::Shape::roundedRectangle, r, rad,
+                juce::DropShadow (juce::Colours::black.withAlpha (pressed ? t.key.drop * 0.5f : t.key.drop),
+                                  juce::jmax (1, juce::roundToInt (t.key.dropBlur * s)),
+                                  { 0, juce::roundToInt ((pressed ? 1.0f : 2.0f) * s) }));
 
         g.setColour (juce::Colours::white.withAlpha (t.key.plateHighlight));
         g.fillRoundedRectangle (r.translated (0.0f, w), rad);
@@ -162,12 +240,8 @@ namespace Zanders::Draw
     inline void keyLamp (juce::Graphics& g, juce::Rectangle<float> r, bool on, const Theme& t, float s)
     {
         if (on)
-        {
-            juce::Path shape;
-            shape.addRectangle (r);
-            juce::DropShadow (t.led.amber.withAlpha (0.8f), juce::jmax (1, juce::roundToInt (5.0f * s)), {})
-                .drawForPath (g, shape);
-        }
+            shadow (g, ShadowCache::Shape::rectangle, r, 0.0f,
+                    juce::DropShadow (t.led.amber.withAlpha (0.8f), juce::jmax (1, juce::roundToInt (5.0f * s)), {}));
         g.setColour (on ? t.led.amber : t.key.lampOff);
         g.fillRect (r);
     }
@@ -176,10 +250,8 @@ namespace Zanders::Draw
     inline void statusLamp (juce::Graphics& g, juce::Point<float> centre, float diameter, juce::Colour colour, float s)
     {
         const auto r = juce::Rectangle (diameter, diameter).withCentre (centre);
-        juce::Path shape;
-        shape.addEllipse (r);
-        juce::DropShadow (colour.withAlpha (0.8f), juce::jmax (1, juce::roundToInt (5.0f * s)), {})
-            .drawForPath (g, shape);
+        shadow (g, ShadowCache::Shape::ellipse, r, 0.0f,
+                juce::DropShadow (colour.withAlpha (0.8f), juce::jmax (1, juce::roundToInt (5.0f * s)), {}));
         g.setColour (colour);
         g.fillEllipse (r);
     }
@@ -433,10 +505,12 @@ namespace Zanders::Draw
         const float cx = juce::jlimit (r.getX() + capW * 0.5f, r.getRight() - capW * 0.5f, x);
         const auto cap = juce::Rectangle (capW, capH).withCentre ({ cx, r.getCentreY() });
 
+        shadow (g, ShadowCache::Shape::roundedRectangle, cap, 2.0f * s,
+                juce::DropShadow (juce::Colours::black.withAlpha (0.45f), juce::jmax (1, juce::roundToInt (3.0f * s)),
+                                  { 0, juce::roundToInt (1.0f * s) }));
+
         juce::Path shape;
         shape.addRoundedRectangle (cap, 2.0f * s);
-        juce::DropShadow (juce::Colours::black.withAlpha (0.45f), juce::jmax (1, juce::roundToInt (3.0f * s)),
-                          { 0, juce::roundToInt (1.0f * s) }).drawForPath (g, shape);
 
         juce::ColourGradient body (t.fader.edge, cap.getX(), 0.0f, t.fader.edge, cap.getRight(), 0.0f, false);
         body.addColour (0.5, t.fader.face);

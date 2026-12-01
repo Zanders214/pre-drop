@@ -17,7 +17,9 @@ class PreDropAudioProcessor;
     Presets live in one folder (on a Mac ~/Library/Audio/Presets/Zanders/PreDrop,
     elsewhere the user's app-data folder), listed by name. Any .predrop file can
     also be exported anywhere and imported back (which copies it into the
-    folder). The name of the last one saved or loaded is kept with the project.
+    folder). The current preset (the last one saved or loaded, whose name is
+    kept with the project) can be updated with the sound as it is now, or
+    deleted.
     PreDrop's own presets (factoryPresets) are written into the folder the
     first time the preset menu opens.
 
@@ -57,6 +59,16 @@ public:
 
     /** Saves the sound into the folder under `name`, replacing one of that name. */
     juce::String save (const juce::String& name);
+
+    /** Whether the current preset is a file in the folder, to update or delete. */
+    bool currentIsSaved() const;
+
+    /** Saves the sound over the current preset, keeping its name. */
+    juce::String update();
+
+    /** Deletes the preset of this name from the folder. The sound stays as it
+        is; if it was the current preset, no preset is named any more. */
+    juce::String remove (const juce::String& name);
 
     /** Writes the sound to any file (given the .predrop extension). */
     juce::String exportTo (const juce::File& file) const;

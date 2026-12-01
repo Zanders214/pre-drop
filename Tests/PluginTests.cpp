@@ -1858,77 +1858,190 @@ void testPresets()
     restored.setStateInformation (state.getData(), (int) state.getSize());
     check (restored.getPresets().getCurrentName() == "Shared Wash", "the preset's name is saved with the project");
 
-    // The header's pill.
+    // The preset window: a row of its own under the header, an arrow at each end.
     std::unique_ptr<juce::AudioProcessorEditor> editor (p.createEditor());
     auto* pill = findChild<PresetButton> (*editor);
-    check (pill != nullptr && pill->isVisible(), "the header has a preset pill");
+    check (pill != nullptr && pill->isVisible(), "the face has a preset window");
     if (pill != nullptr)
     {
-        check (pill->getButtonText().startsWith ("SHARED"), "it shows the preset's name (" + pill->getButtonText().toStdString() + ")");
-        const auto menu = pill->buildMenu();   // installs PreDrop's own presets too
-        std::vector<std::tuple<int, juce::String, bool>> items;   // id, text, ticked
-        for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
-            items.emplace_back (it.getItem().itemID, it.getItem().text, it.getItem().isTicked);
-        const auto idOf = [&items] (const juce::String& text, bool ticked)
+        check (pill->getWidth() > 90 && pill->getBottom() < 50, "it sits in the header, between the name and MAIN");
+        auto* themeSwitch = editor->findChildWithID ("theme");
+        juce::Component* amountKnob = nullptr;
+        for (auto* slider : findChildren<juce::Slider> (*editor))
+            if (slider->getName() == "Amount")
+                amountKnob = slider;
+        juce::Component* roleKey = nullptr;
+        for (auto* key : findChildren<juce::TextButton> (*editor))
+            if (key->getButtonText() == "MAIN")
+                roleKey = key;
+        check (themeSwitch != nullptr && amountKnob != nullptr && themeSwitch->getY() > pill->getBottom()
+                 && roleKey != nullptr && std::abs (themeSwitch->getBounds().getCentreX() - roleKey->getBounds().getCentreX()) <= 1
+                 && ! themeSwitch->getBounds().intersects (amountKnob->getBounds()),
+               "the theme switch sits centred under MAIN, beside the Amount knob");
+        check (pill->getLabel().startsWith ("SHARED"), "it shows the preset's name (" + pill->getLabel().toStdString() + ")");
+        check (hasDetail (render (*pill)), "it renders");
+
+        // The arrows step through the folder, round the ends.
+        presets.installFactoryPresets();
+        const auto files = presets.getPresets();
+        const auto nameOf = [&files] (int i) { return files[(i + files.size()) % files.size()].getFileNameWithoutExtension(); };
+        int at = -1;
+        for (int i = 0; i < files.size(); ++i)
+            if (nameOf (i) == "Shared Wash")
+                at = i;
+        pill->nextArrow().triggerClick();
+        check (pumpUntil ([&] { return presets.getCurrentName() == nameOf (at + 1); }), "the right arrow loads the next preset");
+        pill->previousArrow().triggerClick();
+        check (pumpUntil ([&] { return presets.getCurrentName() == "Shared Wash"; }), "the left arrow the one before");
+        presets.load (files.getLast());
+        pill->step (1);
+        check (presets.getCurrentName() == nameOf (0), "after the last comes the first");
+        pill->step (-1);
+        check (presets.getCurrentName() == nameOf (-1), "and before the first, the last");
+        presets.loadInit();
+        pill->step (1);
+        check (presets.getCurrentName() == nameOf (0), "with none in use, the right arrow loads the first");
+        presets.loadInit();
+        pill->step (-1);
+        check (presets.getCurrentName() == nameOf (-1), "and the left arrow the last");
+
+        // The name opens the presets panel over the editor.
+        presets.load (presets.fileFor ("Shared Wash"));
+        pill->refresh();
+        pill->nameKey().triggerClick();
+        check (pumpUntil ([&] { return pill->getPanel() != nullptr; }), "the name opens the presets panel");
+        auto* panel = pill->getPanel();
+        if (panel != nullptr)
         {
-            for (const auto& [id, itemText, itemTicked] : items)
-                if (itemText == text && itemTicked == ticked)
-                    return id;
-            return 0;
-        };
-        check (idOf ("Shared Wash", true) >= PresetButton::firstPresetId && idOf ("Shared Wash (2)", false) > 0
-                 && idOf ("Dub Throw", false) > 0 && idOf ("Init (the default sound)", false) == PresetButton::initId
-                 && idOf ("Save preset...", false) == PresetButton::saveId && idOf ("Export...", false) == PresetButton::exportId
-                 && idOf ("Import...", false) == PresetButton::importId && idOf ("Show presets folder", false) == PresetButton::folderId,
-               "its menu lists the presets (ticking this one, PreDrop's own among them) with save, export, import and the folder");
+            check (panel->getParentComponent() == editor.get() && panel->getBounds() == editor->getLocalBounds()
+                     && panel->plateBounds().getWidth() < 300.0f && panel->plateBounds().getY() >= (float) pill->getBottom()
+                     && panel->plateBounds().getBottom() <= (float) editor->getHeight(),
+                   "over the editor, a small plate under the preset window");
+            check (hasDetail (render (*panel)), "the panel renders");
+            int washRow = -1, otherRow = -1, dubRow = -1;
+            for (int row = 0; row < panel->getNumRows(); ++row)
+            {
+                if (panel->getRowName (row) == "Shared Wash")     washRow = row;
+                if (panel->getRowName (row) == "Shared Wash (2)") otherRow = row;
+                if (panel->getRowName (row) == "Dub Throw")       dubRow = row;
+            }
+            check (panel->getRowName (0) == "Init" && panel->getNumRows() == files.size() + 1 && washRow > 0 && otherRow > 0 && dubRow > 0,
+                   "it lists Init, then every preset in the folder");
+            check (panel->isRowCurrent (washRow) && ! panel->isRowCurrent (otherRow) && ! panel->isRowCurrent (0),
+                   "lighting the one in use");
+            check (panel->isFactory (dubRow) && ! panel->isFactory (washRow), "and marking PreDrop's own");
+            check (! panel->rowBounds (0).isEmpty() && panel->plateBounds().contains (panel->rowBounds (0)), "its rows are on its plate");
 
-        pill->choose (idOf ("Shared Wash (2)", false));
-        check (presets.getCurrentName() == "Shared Wash (2)" && pill->getButtonText().startsWith ("SHARED"), "picking one loads it");
+            panel->loadRow (otherRow);
+            check (presets.getCurrentName() == "Shared Wash (2)" && pill->getPanel() == panel && panel->isRowCurrent (otherRow),
+                   "a click on a preset loads it and keeps the panel open");
+            check (pill->getLabel() != "SHARED WASH" && pill->getLabel().startsWith ("SHARED"), "the window follows it");
 
-        pill->saveAs ("From The Pill");
-        check (presets.fileFor ("From The Pill").existsAsFile() && presets.getCurrentName() == "From The Pill", "the pill saves under a new name");
+            using Key = PresetPanel::Key;
+            check (panel->isKeyEnabled (Key::save) && panel->isKeyEnabled (Key::update) && panel->isKeyEnabled (Key::remove)
+                     && panel->isKeyEnabled (Key::importFile) && panel->isKeyEnabled (Key::exportFile),
+                   "its keys save, update, delete, import and export");
 
-        // Save preset... asks for a name over the editor.
-        pill->choose (PresetButton::saveId);
-        auto* prompt = pill->getPrompt();
-        check (prompt != nullptr && prompt->getParentComponent() == editor.get() && prompt->getBounds() == editor->getLocalBounds()
-                 && prompt->field().getText() == "From The Pill" && prompt->save().getButtonText() == "REPLACE",
-               "Save preset... asks for a name over the editor, offering the current one (to REPLACE)");
-        if (prompt != nullptr)
-        {
-            check (hasDetail (render (*prompt)), "the prompt renders");
-            prompt->field().setText ("  ");   // its change message arrives asynchronously
-            check (pumpUntil ([&] { return ! prompt->save().isEnabled(); }), "a blank name can't be saved");
-            prompt->field().setText ("Typed Name");
-            check (pumpUntil ([&] { return prompt->save().getButtonText() == "SAVE" && prompt->save().isEnabled(); }),
-                   "a new name is saved, not replaced");
-            prompt->save().triggerClick();
-            check (pumpUntil ([&] { return presets.fileFor ("Typed Name").existsAsFile(); }) && pill->getPrompt() == nullptr
+            // SAVE AS asks for a name, over the panel.
+            pill->saveAs ("From The Pill");
+            check (presets.fileFor ("From The Pill").existsAsFile() && presets.getCurrentName() == "From The Pill", "the window saves under a new name");
+            panel->pressKey (Key::save);
+            auto* prompt = pill->getPrompt();
+            const auto& kids = editor->getChildren();
+            check (prompt != nullptr && prompt->getParentComponent() == editor.get() && prompt->getBounds() == editor->getLocalBounds()
+                     && kids.indexOf (prompt) > kids.indexOf (panel)
+                     && prompt->field().getText() == "From The Pill" && prompt->save().getButtonText() == "REPLACE",
+                   "SAVE AS asks for a name over the panel, offering the current one (to REPLACE)");
+            if (prompt != nullptr)
+            {
+                check (hasDetail (render (*prompt)), "the prompt renders");
+                prompt->field().setText ("  ");   // its change message arrives asynchronously
+                check (pumpUntil ([&] { return ! prompt->save().isEnabled(); }), "a blank name can't be saved");
+                prompt->field().setText ("Typed Name");
+                check (pumpUntil ([&] { return prompt->save().getButtonText() == "SAVE" && prompt->save().isEnabled(); }),
+                       "a new name is saved, not replaced");
+                prompt->save().triggerClick();
+                check (pumpUntil ([&] { return presets.fileFor ("Typed Name").existsAsFile(); }) && pill->getPrompt() == nullptr
+                         && presets.getCurrentName() == "Typed Name",
+                       "SAVE saves under the name typed and closes the prompt");
+            }
+            int typedRow = -1;
+            for (int row = 0; row < panel->getNumRows(); ++row)
+                if (panel->getRowName (row) == "Typed Name")
+                    typedRow = row;
+            check (typedRow > 0 && panel->isRowCurrent (typedRow), "the panel lists it at once, lit");
+            pill->startNaming().field().setText ("Cancelled", juce::dontSendNotification);
+            pill->finishNaming (0);
+            check (! presets.fileFor ("Cancelled").existsAsFile() && pill->getPrompt() == nullptr, "Cancel saves nothing");
+
+            // UPDATE and DELETE act on the preset in use.
+            setParam (p, "reverbDamping", 0.15f);
+            panel->pressKey (Key::update);
+            setParam (p, "reverbDamping", 0.85f);
+            presets.load (presets.fileFor ("Typed Name"));
+            check (approx (param (p, "reverbDamping"), 0.15f, 1.0e-3f) && presets.getCurrentName() == "Typed Name",
+                   "UPDATE saves the sound as it is now over the preset in use");
+
+            panel->pressKey (Key::remove);
+            auto* asking = pill->getDeletePrompt();
+            check (asking != nullptr && asking->getParentComponent() == editor.get() && asking->getMessage().contains ("\"Typed Name\"")
+                     && asking->confirm().getButtonText() == "DELETE" && presets.fileFor ("Typed Name").existsAsFile(),
+                   "DELETE asks first, over the panel, naming the preset");
+            if (asking != nullptr)
+                check (hasDetail (render (*asking)), "the question renders");
+            pill->finishDeleting (0);
+            check (presets.fileFor ("Typed Name").existsAsFile() && pill->getDeletePrompt() == nullptr
                      && presets.getCurrentName() == "Typed Name",
-                   "SAVE saves under the name typed and closes the prompt");
-        }
-        pill->startNaming().field().setText ("Cancelled", juce::dontSendNotification);
-        pill->finishNaming (0);
-        check (! presets.fileFor ("Cancelled").existsAsFile() && pill->getPrompt() == nullptr, "Cancel saves nothing");
+                   "Cancel keeps it");
+            panel->pressKey (Key::remove);
+            if (auto* again = pill->getDeletePrompt())
+                again->confirm().triggerClick();
+            check (pumpUntil ([&] { return ! presets.fileFor ("Typed Name").existsAsFile(); }) && pill->getDeletePrompt() == nullptr
+                     && presets.getCurrentName().isEmpty() && pill->getLabel() == "PRESETS"
+                     && approx (param (p, "reverbDamping"), 0.15f, 1.0e-3f),
+                   "DELETE deletes it from the folder, keeping the sound but naming no preset");
+            bool listed = false;
+            for (int row = 0; row < panel->getNumRows(); ++row)
+                listed = listed || panel->getRowName (row) == "Typed Name";
+            check (! listed && panel->isRowCurrent (0), "the panel drops it and lights Init");
+            check (! panel->isKeyEnabled (Key::update) && ! panel->isKeyEnabled (Key::remove),
+                   "with no preset in use, UPDATE and DELETE are greyed out");
+            panel->pressKey (Key::remove);
+            check (pill->getDeletePrompt() == nullptr, "and DELETE asks nothing");
 
-        // Init: back to the default sound, leaving Amount and the track levels.
-        setParam (p, "reverbSize", 0.4f);
-        setParam (p, "hpfSlope", 1.0f);
-        setParam (p, "outputTrim", -6.0f);
-        setParam (p, "amount", 0.6f);
-        setParam (p, "trackDelay", 0.3f);
-        p.getRiser().load (sample);
-        p.getEffectPlugins().load (PreDropAudioProcessor::EffectSlot::delay, juce::File (PREDROP_TEST_VST3));
-        pill->choose (PresetButton::initId);
-        check (approx (param (p, "reverbSize"), 0.95f, 1.0e-3f) && param (p, "hpfSlope") < 0.5f
-                 && approx (param (p, "outputTrim"), 0.0f, 1.0e-3f) && approx (param (p, "reverbDepth"), 0.5f, 1.0e-3f)
-                 && approx (param (p, "mix"), 1.0f, 1.0e-3f),
-               "Init puts every setting back to its default");
-        check (p.getRiser().getName().isEmpty() && p.getEffectPlugins().getName (PreDropAudioProcessor::EffectSlot::delay).isEmpty(),
-               "with the noise riser and the built-in effects");
-        check (approx (param (p, "amount"), 0.6f, 1.0e-3f) && approx (param (p, "trackDelay"), 0.3f, 1.0e-3f),
-               "leaving Amount and the track levels where they were");
-        check (presets.getCurrentName().isEmpty() && pill->getButtonText() == "PRESETS", "and naming no preset");
+            presets.load (presets.fileFor ("From The Pill"));
+            check (presets.remove ("Shared Wash (2)").isEmpty() && ! presets.fileFor ("Shared Wash (2)").existsAsFile()
+                     && presets.getCurrentName() == "From The Pill",
+                   "deleting another preset leaves the current one named");
+            check (presets.remove ("Not There").isNotEmpty() && presets.remove ("  ").isNotEmpty(), "deleting one that isn't there is refused");
+
+            // Init: back to the default sound, leaving Amount and the track levels.
+            setParam (p, "reverbSize", 0.4f);
+            setParam (p, "hpfSlope", 1.0f);
+            setParam (p, "outputTrim", -6.0f);
+            setParam (p, "amount", 0.6f);
+            setParam (p, "trackDelay", 0.3f);
+            p.getRiser().load (sample);
+            p.getEffectPlugins().load (PreDropAudioProcessor::EffectSlot::delay, juce::File (PREDROP_TEST_VST3));
+            panel->reload();
+            panel->loadRow (0);
+            check (approx (param (p, "reverbSize"), 0.95f, 1.0e-3f) && param (p, "hpfSlope") < 0.5f
+                     && approx (param (p, "outputTrim"), 0.0f, 1.0e-3f) && approx (param (p, "reverbDepth"), 0.5f, 1.0e-3f)
+                     && approx (param (p, "mix"), 1.0f, 1.0e-3f),
+                   "Init puts every setting back to its default");
+            check (p.getRiser().getName().isEmpty() && p.getEffectPlugins().getName (PreDropAudioProcessor::EffectSlot::delay).isEmpty(),
+                   "with the noise riser and the built-in effects");
+            check (approx (param (p, "amount"), 0.6f, 1.0e-3f) && approx (param (p, "trackDelay"), 0.3f, 1.0e-3f),
+                   "leaving Amount and the track levels where they were");
+            check (presets.getCurrentName().isEmpty() && pill->getLabel() == "PRESETS", "and naming no preset");
+
+            // The down arrow key loads the next row.
+            panel->keyPressed (juce::KeyPress (juce::KeyPress::downKey));
+            check (panel->isRowCurrent (1) && presets.getCurrentName() == panel->getRowName (1), "the down arrow key loads the next preset");
+
+            panel->keyPressed (juce::KeyPress (juce::KeyPress::escapeKey));
+            check (pumpUntil ([&] { return pill->getPanel() == nullptr; }), "Escape closes the panel");
+        }
 
         setParam (p, "role", 1.0f);
         check (pumpUntil ([&] { return ! pill->isVisible(); }), "a TRACK has no presets (its sound is the main's)");

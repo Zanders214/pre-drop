@@ -757,8 +757,8 @@ private:
         const auto label = shown.name.isEmpty() ? juce::String ("NOISE")
                                                : juce::File::createFileWithoutCheckingPath (shown.name).getFileNameWithoutExtension().toUpperCase();
         sourcePill.setToggleState (shown.name.isNotEmpty(), juce::dontSendNotification);
-        sourcePill.setButtonText (PreDropLookAndFeel::fitKeyLabel (label, true, (float) sourcePill.getWidth(),
-                                                                    PreDropLookAndFeel::keyScale (true, (float) sourcePill.getHeight())));
+        sourcePill.setButtonText (Zanders::KeyLegend::fit (label, true, (float) sourcePill.getWidth(),
+                                                           Zanders::KeyLegend::scale (true, (float) sourcePill.getHeight())));
         sourcePill.setTooltip (shown.name.isEmpty() ? "Built-in noise riser. Click to load a sample." : "Riser sample: " + shown.name + ". Click to change it.");
     }
 
@@ -768,7 +768,7 @@ private:
         menu.addItem (1, "Load riser sample...");
         menu.addItem (2, "Use built-in noise", shown.name.isNotEmpty());
 
-        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&sourcePill),
+        Zanders::LookAndFeel::showMenu (menu, sourcePill,
                             [safe = juce::Component::SafePointer (this)] (int choice)
         {
             if (safe == nullptr)
@@ -809,7 +809,7 @@ private:
                           t.beatsPerBar == beats && t.beatUnit == unit);
         }
 
-        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&meterPill),
+        Zanders::LookAndFeel::showMenu (menu, meterPill,
                             [safe = juce::Component::SafePointer (this)] (int choice)
         {
             if (safe != nullptr && choice > 0)

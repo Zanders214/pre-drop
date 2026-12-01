@@ -149,7 +149,7 @@ public:
         sm.mix        .setCurrentAndTargetValue (controls.mix);
         sm.trim       .setCurrentAndTargetValue (juce::Decibels::decibelsToGain (controls.outputTrimDb));
         sm.hpfBlend   .setCurrentAndTargetValue (t.hpfCutoffHz > MacroMapping::minHpfCutoffHz ? 1.0f : 0.0f);
-        sm.delayTime  .setCurrentAndTargetValue (delayTimeSamples());
+        sm.delayTime  .setCurrentAndTargetValue ((float) controls.settings.delaySamples (transport.bpm, sr));
         sm.preDelay   .setCurrentAndTargetValue (preDelaySamples());
         delayLine.setDelay (sm.delayTime.getCurrentValue());
         preDelay.line.setDelay (sm.preDelay.getCurrentValue());
@@ -208,29 +208,6 @@ public:
     /** How the built-in effects sound (see EffectSettings). Audio thread,
         before process(); a plain copy. */
     void setEffectSettings (const EffectSettings& newSettings) noexcept { controls.settings = newSettings; }
-
-    /** How long the built-in reverb and delay ring on once the input stops, at
-        `settings` and `bpm`: until they have fallen 60 dB. Their SIZE and
-        FEEDBACK are the most Amount takes them to, so this is the longest. */
-    static double effectTailSeconds (const EffectSettings& settings, double bpm) noexcept
-    {
-        constexpr double sixtyDb = -6.907755278982137;   // ln (0.001)
-
-        // juce::Reverb (Freeverb): each comb feeds back size x 0.28 + 0.7, the
-        // longest every 1617 + 23 samples at 44.1 kHz (it keeps those times at
-        // any rate). DAMPING only shortens the highs.
-        const double combFeedback = (double) settings[EffectSettings::Id::reverbSize] * 0.28 + 0.7;
-        const double longestComb  = (1617.0 + 23.0) / 44100.0;
-        const double reverb = settings[EffectSettings::Id::reverbPreDelay] / 1000.0
-                            + longestComb * sixtyDb / std::log (combFeedback);
-
-        // The delay: each echo comes back at FEEDBACK times the one before.
-        const double echo     = settings.delaySeconds (bpm);
-        const double feedback = settings[EffectSettings::Id::delayFeedback];
-        const double delay    = echo * (1.0 + (feedback > 0.0 ? sixtyDb / std::log (feedback) : 0.0));
-
-        return std::max (reverb, delay);
-    }
 
     void setReverbDepth (float d) noexcept { controls.depths.reverb = d; }
     void setDelayDepth  (float d) noexcept { controls.depths.delay  = d; }
@@ -350,7 +327,7 @@ private:
         sm.riserCutoff.setTargetValue (std::min (t.riserCutoffHz, 0.45f * (float) sr));   // clear of Nyquist
         sm.mix        .setTargetValue (controls.mix);
         sm.trim       .setTargetValue (juce::Decibels::decibelsToGain (controls.outputTrimDb));
-        sm.delayTime  .setTargetValue (delayTimeSamples());
+        sm.delayTime  .setTargetValue ((float) controls.settings.delaySamples (transport.bpm, sr));
         sm.preDelay   .setTargetValue (preDelaySamples());
     }
 
@@ -412,11 +389,6 @@ private:
         const bool  open   = toneHz >= EffectSettings::toneOpenHz - 1.0f;
         tone.coeff = open ? 1.0f : 1.0f - std::exp (-juce::MathConstants<float>::twoPi * toneHz / (float) sr);
         tone.gain  = open ? 1.0f : MacroMapping::toneGain (toneHz, sm.delayFb.getTargetValue());
-    }
-
-    float delayTimeSamples() const noexcept
-    {
-        return (float) juce::jlimit (1.0, EffectSettings::maxDelaySeconds * sr, controls.settings.delaySeconds (transport.bpm) * sr);
     }
 
     float preDelaySamples() const noexcept

@@ -59,6 +59,17 @@ private:
     void paintSliderLabels (juce::Graphics&, float scale) const;
     void paintDepthPanel (juce::Graphics&, float scale) const;
 
+    // Live values repaint only what shows them, not the whole face: a moving
+    // Amount the knob (itself), the chips and the curve; Mix and Output their
+    // readouts; a depth its chip and, in EFFECTS, the LED and readout under it.
+    bool showsDepthPanel() const noexcept;
+    void repaintDepth (size_t index);
+    void repaintSliderReadout (juce::Rectangle<int> label);
+
+    // The area of an effect's readout that changes with its depth: the LED
+    // and its glow, and the value.
+    juce::Rectangle<int> depthReadoutChangingArea (size_t index) const;
+
     // What fills the slot under the chips while this instance is MAIN. An
     // effect's view (RISER, REVERB, DELAY, HIGH-PASS) takes the button row
     // above it too.
@@ -107,6 +118,15 @@ private:
     };
     Attachments attachments;
 
+    // Where the depth panel draws an effect's LED, name and value, under its
+    // knob. Laid out with the knobs, so painting never measures the names.
+    struct DepthReadout
+    {
+        juce::Point<float>     led;
+        juce::Rectangle<float> name;
+        juce::Rectangle<float> value;
+    };
+
     // Painted regions computed by resized() and read back by paint().
     struct Layout
     {
@@ -114,7 +134,7 @@ private:
         juce::Rectangle<int> mixLabel;
         juce::Rectangle<int> trimLabel;
         juce::Rectangle<int> reveal;                                 // shared by curve / depth panel
-        std::array<juce::Rectangle<int>, numDepths> depthKnobs;      // used when the panel is open
+        std::array<DepthReadout, numDepths> depthReadouts;           // used when the panel is open
         int sliderSeparatorY = 0;
     };
     Layout layout;
