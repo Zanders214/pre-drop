@@ -108,9 +108,15 @@ public:
 
 protected:
     /** Draws what the prompt shows into `content`. */
-    virtual void paintContent (juce::Graphics&) {}
+    virtual void paintContent (juce::Graphics&)
+    {
+        // Nothing by default: a prompt with only a field draws nothing of its own.
+    }
     /** Lays out what the prompt shows in `content`, at scale `s`. */
-    virtual void layoutContent (float /*s*/) {}
+    virtual void layoutContent (float /*s*/)
+    {
+        // Nothing by default: a prompt with only a message has no parts to place.
+    }
 
     float scale() const noexcept { return (float) getWidth() / 360.0f; }
     int   px (float v) const     { return (int) std::round (v * scale()); }
@@ -123,9 +129,11 @@ protected:
             onFinish (result);   // deletes this
     }
 
-    juce::Rectangle<int> content;
+    /** Where what the prompt shows goes, in this component. */
+    juce::Rectangle<int> getContent() const noexcept { return content; }
 
 private:
+    juce::Rectangle<int> content;
     const juce::String   title;
     const float          contentUnits;   // the content's height, at the editor's 360 px width
     juce::TextButton     confirmButton;
@@ -170,7 +178,7 @@ private:
     void layoutContent (float s) override
     {
         nameField.setFont (PreDrop::Fonts::sans (13.0f * s, false, 0.0f));
-        nameField.setBounds (content);
+        nameField.setBounds (getContent());
     }
 
     void update()
@@ -205,7 +213,7 @@ private:
     {
         g.setFont (PreDrop::Fonts::sans (12.0f * scale(), false, 0.0f));
         g.setColour (Zanders::theme().ink.regular);
-        g.drawFittedText (getMessage(), content, juce::Justification::centredLeft, 2, 1.0f);
+        g.drawFittedText (getMessage(), getContent(), juce::Justification::centredLeft, 2, 1.0f);
     }
 
     const juce::String name;
@@ -262,7 +270,7 @@ public:
             g.setColour (juce::Colours::white.withAlpha (name.isDown() ? 0.08f : 0.05f));
             g.fillRect (name.getBounds().toFloat().withTrimmedBottom (juce::jmax (1.0f, k)));
         }
-        for (auto* arrow : { &previous, &next })
+        for (const auto* arrow : { &previous, &next })
         {
             const auto a = arrow->getBounds().toFloat().withTrimmedBottom (juce::jmax (1.0f, k));
             const bool left = arrow == &previous;
@@ -328,7 +336,9 @@ public:
             if (files[i].getFileNameWithoutExtension() == presets.getCurrentName())
                 index = i;
         const int count = files.size();
-        const int to = index < 0 ? (delta > 0 ? 0 : count - 1) : ((index + delta) % count + count) % count;
+        int to = ((index + delta) % count + count) % count;
+        if (index < 0)
+            to = delta > 0 ? 0 : count - 1;   // none in use: the first or the last
         report (presets.load (files[to]), "Couldn't load that preset");
         refresh();
     }
@@ -437,7 +447,7 @@ public:
 
     void finishDeleting (int result)
     {
-        auto* deleting = getDeletePrompt();
+        const auto* deleting = getDeletePrompt();
         if (deleting == nullptr)
             return;
         const auto doomed = deleting->getPresetName();
@@ -455,7 +465,10 @@ private:
     struct Zone final : public juce::Button
     {
         Zone() : juce::Button ({}) {}
-        void paintButton (juce::Graphics&, bool, bool) override {}
+        void paintButton (juce::Graphics&, bool, bool) override
+        {
+            // Nothing: PresetButton::paint draws every zone, so the window reads as one part.
+        }
         void buttonStateChanged() override
         {
             if (auto* parent = getParentComponent())
@@ -549,7 +562,9 @@ private:
 
     PresetManager&                     presets;
     juce::LookAndFeel&                 keys;     // the prompts' keys
-    Zone                               previous, next, name;
+    Zone                               previous;
+    Zone                               next;
+    Zone                               name;
     std::unique_ptr<PresetPrompt>      prompt;   // naming or deleting, over the editor
     std::unique_ptr<PresetPanel>       panel;
     std::unique_ptr<juce::FileChooser> chooser;

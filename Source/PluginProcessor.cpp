@@ -237,7 +237,7 @@ double PreDropAudioProcessor::getTailLengthSeconds() const
 {
     const auto settings = params.effectSettings();
     const double tempo  = riser.getHostTempo() > 0.0 ? riser.getHostTempo() : EffectSettings::fallbackBpm;
-    const double effectTails = PreDropEngine::effectTailSeconds (settings, tempo);
+    const double effectTails = settings.tailSeconds (tempo);
     if (! settings.isOn (EffectSettings::Id::dropOn))
         return effectTails;
 
