@@ -407,8 +407,8 @@ void PreDropAudioProcessorEditor::fitRiserLabel()
     const auto label = name.isEmpty() ? juce::String ("NOISE")
                                       : juce::File::createFileWithoutCheckingPath (name).getFileNameWithoutExtension().toUpperCase();
     const auto& pill = riserUi.button;
-    riserUi.button.setButtonText (PreDropLookAndFeel::fitKeyLabel (label, true, (float) pill.getWidth(),
-                                                                    PreDropLookAndFeel::keyScale (true, (float) pill.getHeight())));
+    riserUi.button.setButtonText (Zanders::KeyLegend::fit (label, true, (float) pill.getWidth(),
+                                                           Zanders::KeyLegend::scale (true, (float) pill.getHeight())));
 }
 
 void PreDropAudioProcessorEditor::updateHpfButton()
@@ -422,8 +422,8 @@ void PreDropAudioProcessorEditor::updateHpfButton()
 
     effectViews.hpfLabel = label;
     auto& pill = effectViews.hpfButton;
-    pill.setButtonText (PreDropLookAndFeel::fitKeyLabel (label, true, (float) pill.getWidth(),
-                                                          PreDropLookAndFeel::keyScale (true, (float) pill.getHeight())));
+    pill.setButtonText (Zanders::KeyLegend::fit (label, true, (float) pill.getWidth(),
+                                                 Zanders::KeyLegend::scale (true, (float) pill.getHeight())));
     pill.setToggleState (label != "12 dB", juce::dontSendNotification);
     repaint();   // the lit pill's glow
 }

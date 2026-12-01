@@ -40,7 +40,14 @@ public:
         const std::atomic<float>* value;
     };
 
-    const Value amount, mix, outputTrim, hpfDepth, reverbDepth, delayDepth, riserDepth, role;
+    const Value amount;
+    const Value mix;
+    const Value outputTrim;
+    const Value hpfDepth;
+    const Value reverbDepth;
+    const Value delayDepth;
+    const Value riserDepth;
+    const Value role;
 
     /** A linked track's level for `effect`. */
     float trackLevel (LinkHub::Effect effect) const noexcept { return trackLevels[(size_t) effect].get(); }
@@ -60,7 +67,7 @@ public:
 private:
     static Value find (const juce::AudioProcessorValueTreeState& state, const char* id)
     {
-        auto* value = state.getRawParameterValue (id);
+        const auto* value = state.getRawParameterValue (id);
         jassert (value != nullptr);   // every ID here is in the layout
         return { value };
     }

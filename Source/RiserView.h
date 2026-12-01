@@ -757,8 +757,8 @@ private:
         const auto label = shown.name.isEmpty() ? juce::String ("NOISE")
                                                : juce::File::createFileWithoutCheckingPath (shown.name).getFileNameWithoutExtension().toUpperCase();
         sourcePill.setToggleState (shown.name.isNotEmpty(), juce::dontSendNotification);
-        sourcePill.setButtonText (PreDropLookAndFeel::fitKeyLabel (label, true, (float) sourcePill.getWidth(),
-                                                                    PreDropLookAndFeel::keyScale (true, (float) sourcePill.getHeight())));
+        sourcePill.setButtonText (Zanders::KeyLegend::fit (label, true, (float) sourcePill.getWidth(),
+                                                           Zanders::KeyLegend::scale (true, (float) sourcePill.getHeight())));
         sourcePill.setTooltip (shown.name.isEmpty() ? "Built-in noise riser. Click to load a sample." : "Riser sample: " + shown.name + ". Click to change it.");
     }
 

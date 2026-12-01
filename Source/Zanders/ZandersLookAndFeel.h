@@ -9,8 +9,8 @@
         button's toggle state is on; setLamp() picks a round status lamp or
         none instead. Keys come in two sizes: regular (designed 18 px tall)
         and compact (14 px, setCompactKey()); the key helpers give a key's
-        legend font and the room its lamp and padding take, so a label can
-        be fitted to it.
+        legend font and the room its lamp and padding take (see KeyLegend), so
+        a label can be fitted to it.
       - Rotary slider: a knurled knob with a spun-metal cap and a red pointer.
         setDial() makes it a plug-in's main knob: the engraved 0 to 10 scale,
         and under it the slider's name with its position as a percentage.
@@ -25,6 +25,19 @@
 */
 namespace Zanders
 {
+    /** A push key's legend: its font, and labels fitted to the room it leaves.
+        Regular keys are designed 18 px tall, compact ones 14 px. */
+    struct KeyLegend
+    {
+        /** A key's own scale: its height over the design's 18 px (14 px compact). */
+        static float scale (bool compact, float heightPx)  { return heightPx / (compact ? 14.0f : 18.0f); }
+        static juce::Font font (bool compact, float scale);
+        /** The room a key's lamp, gap and padding take. */
+        static float chrome (bool compact, float scale)    { return (compact ? 15.0f : 30.0f) * scale; }
+        /** `label` shortened with an ellipsis until it fits a key `widthPx` wide. */
+        static juce::String fit (const juce::String& label, bool compact, float widthPx, float scale);
+    };
+
     class LookAndFeel final : public juce::LookAndFeel_V4,
                               private ThemeManager::Listener
     {
@@ -38,13 +51,6 @@ namespace Zanders
 
         static void  setCompactKey (juce::Button& b)          { b.getProperties().set (compactKey, true); }
         static bool  isCompactKey (const juce::Button& b)     { return b.getProperties()[compactKey]; }
-        /** A key's own scale: its height over the design's 18 px (14 px compact). */
-        static float keyScale (bool compact, float heightPx)  { return heightPx / (compact ? 14.0f : 18.0f); }
-        static juce::Font keyLegendFont (bool compact, float scale);
-        /** The room a key's lamp, gap and padding take. */
-        static float keyChrome (bool compact, float scale)    { return (compact ? 15.0f : 30.0f) * scale; }
-        /** `label` shortened with an ellipsis until it fits a key `widthPx` wide. */
-        static juce::String fitKeyLabel (const juce::String& label, bool compact, float widthPx, float scale);
 
         /** Shows `menu` from `target`, drawn in the target's look: JUCE otherwise
             draws a pop-up menu in the app's default look, whatever opened it. */

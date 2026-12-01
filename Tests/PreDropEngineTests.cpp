@@ -1485,7 +1485,7 @@ void testEffectTails()
     echoes.set (S::Id::reverbSize, 0.1f);
     echoes.set (S::Id::delayNote, 5.0f);   // 1/8
     echoes.set (S::Id::delayFeedback, 0.9f);
-    const double echoesReported = PreDropEngine::effectTailSeconds (echoes, 120.0);
+    const double echoesReported = echoes.tailSeconds (120.0);
     const double echoesMeasured = measuredTail (echoes, true, 25.0);
     check (echoesReported >= echoesMeasured && echoesReported < echoesMeasured + 0.5,
            "a long-feedback delay's tail is reported in full" + describe (echoesReported, echoesMeasured));
@@ -1495,7 +1495,7 @@ void testEffectTails()
     room.set (S::Id::reverbSize, 1.0f);
     room.set (S::Id::reverbDamping, 0.0f);
     room.set (S::Id::delayFeedback, 0.0f);
-    const double roomReported = PreDropEngine::effectTailSeconds (room, 120.0);
+    const double roomReported = room.tailSeconds (120.0);
     const double roomMeasured = measuredTail (room, false, 20.0);
     check (roomReported >= roomMeasured && roomReported < 1.5 * roomMeasured,
            "the biggest reverb's tail is reported in full" + describe (roomReported, roomMeasured));
@@ -1506,7 +1506,7 @@ void testEffectTails()
     once.set (S::Id::delaySync, 0.0f);
     once.set (S::Id::delayTime, 2000.0f);
     once.set (S::Id::delayFeedback, 0.0f);
-    check (std::abs (PreDropEngine::effectTailSeconds (once, 120.0) - 2.0) < 1.0e-9,
+    check (std::abs (once.tailSeconds (120.0) - 2.0) < 1.0e-9,
            "with no FEEDBACK the delay's tail is its one echo");
 }
 

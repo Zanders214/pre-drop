@@ -154,8 +154,8 @@ private:
     // Shortens the label (with an ellipsis) until it fits the pill.
     void fitLabel()
     {
-        const float scale = PreDropLookAndFeel::keyScale (true, (float) getHeight());
-        setButtonText (PreDropLookAndFeel::fitKeyLabel (shownLabel, true, (float) getWidth(), scale));
+        const float scale = Zanders::KeyLegend::scale (true, (float) getHeight());
+        setButtonText (Zanders::KeyLegend::fit (shownLabel, true, (float) getWidth(), scale));
     }
 
     void showMenu()
