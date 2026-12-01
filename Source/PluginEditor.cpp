@@ -33,6 +33,13 @@ namespace
     // ParamID namespace; colours match the effect LEDs.
     constexpr std::array<const char*, 4> depthParamIds { "reverbDepth", "delayDepth", "riserDepth", "hpfDepth" };
     constexpr std::array<const char*, 4> depthNames    { "REVERB", "DELAY", "RISER", "HIGH-PASS" };
+    // The depth panel's legends: an LED (6 px, 4 px from its name) and the
+    // name over the value readout.
+    constexpr float kDepthLed       = 6.0f;
+    constexpr float kDepthLedGap    = 4.0f;
+    constexpr float valueFontHeight = 10.0f;
+    juce::Font depthNameFont (float s) { return Fonts::sans (11.0f * s, true, 0.12f); }
+
     juce::Colour depthColour (int i)
     {
         using namespace PreDrop::Palette;
@@ -94,7 +101,7 @@ PreDropAudioProcessorEditor::PreDropAudioProcessorEditor (PreDropAudioProcessor&
         const float def = p.getState().getParameterRange (depthParamIds[idx])
                               .convertFrom0to1 (p.getState().getParameter (depthParamIds[idx])->getDefaultValue());
         sl.setDoubleClickReturnValue (true, def);
-        sl.onValueChange = [this] { repaint(); };
+        sl.onValueChange = [this, idx] { repaintDepth (idx); };
         addChildComponent (sl);   // added but not visible until the panel opens
         attachments.depths[idx] = std::make_unique<SliderAttachment> (p.getState(), depthParamIds[idx], sl);
     }
@@ -202,10 +209,14 @@ PreDropAudioProcessorEditor::PreDropAudioProcessorEditor (PreDropAudioProcessor&
     attachments.trim   = std::make_unique<SliderAttachment> (p.getState(), "outputTrim", trimSlider);
 
     // The MIX/OUTPUT readouts are painted by the editor (above the tracks), so
-    // repaint on value change to keep them in lock-step with the thumbs during a
-    // drag rather than trailing by up to one timer tick.
-    mixSlider.onValueChange  = [this] { repaint(); };
-    trimSlider.onValueChange = [this] { repaint(); };
+    // repaint them on value change to keep them in lock-step with the thumbs
+    // during a drag rather than trailing by up to one timer tick.
+    mixSlider.onValueChange  = [this] { repaintSliderReadout (layout.mixLabel); };
+    trimSlider.onValueChange = [this] { repaintSliderReadout (layout.trimLabel); };
+
+    // paint() covers the whole editor (the plate's edge colour behind its
+    // corners), so nothing behind it needs painting.
+    setOpaque (true);
 
     setResizable (true, true);
     if (auto* constrainer = getConstrainer())
@@ -502,32 +513,55 @@ void PreDropAudioProcessorEditor::timerCallback()
     if (isTrackMode() && std::abs ((float) amountSlider.getValue() - a) > 1.0e-4f)
         amountSlider.setValue (a, juce::dontSendNotification);
 
-    const float m = paramValue (processorRef, "mix");
-    const float t = paramValue (processorRef, "outputTrim");
-
-    bool changed = std::abs (a - last.amount) > 1.0e-4f
-                || std::abs (m - last.mix) > 1.0e-4f
-                || std::abs (t - last.trim) > 1.0e-3f;
-
-    // The HPF chip readout depends on the HPF depth even when the panel is shut,
-    // and the panel's painted percent labels need refreshing while it is open.
-    for (size_t i = 0; i < depthParamIds.size(); ++i)
-    {
-        const float d = displayedDepth (depthParamIds[i]);
-        if (std::abs (d - last.depths[i]) > 1.0e-4f)
-        {
-            last.depths[i] = d;
-            changed = true;
-        }
-    }
-
-    if (changed)
+    // Repaint only what shows a value that moved. The knob repaints itself
+    // when its value changes (from its attachment, or above as a TRACK).
+    if (std::abs (a - last.amount) > 1.0e-4f)
     {
         last.amount = a;
-        last.mix    = m;
-        last.trim   = t;
-        repaint();
+        effectChips.repaint();   // each chip shows Amount x its depth
+        if (buildUpCurve.isVisible())
+            buildUpCurve.repaint();
     }
+
+    if (const float m = paramValue (processorRef, "mix"); std::abs (m - last.mix) > 1.0e-4f)
+    {
+        last.mix = m;
+        repaintSliderReadout (layout.mixLabel);
+    }
+    if (const float t = paramValue (processorRef, "outputTrim"); std::abs (t - last.trim) > 1.0e-3f)
+    {
+        last.trim = t;
+        repaintSliderReadout (layout.trimLabel);
+    }
+
+    // A depth shows in its chip even when the panel is shut (the HPF chip's
+    // cutoff too), and in the panel's LED and readout while it is open.
+    for (size_t i = 0; i < depthParamIds.size(); ++i)
+    {
+        if (const float d = displayedDepth (depthParamIds[i]); std::abs (d - last.depths[i]) > 1.0e-4f)
+        {
+            last.depths[i] = d;
+            repaintDepth (i);
+        }
+    }
+}
+
+bool PreDropAudioProcessorEditor::showsDepthPanel() const noexcept
+{
+    return reveal == Reveal::effects && ! isTrackMode();
+}
+
+void PreDropAudioProcessorEditor::repaintDepth (size_t index)
+{
+    effectChips.repaint();
+    if (showsDepthPanel())
+        repaint (depthReadoutChangingArea (index));
+}
+
+void PreDropAudioProcessorEditor::repaintSliderReadout (juce::Rectangle<int> label)
+{
+    // The row, and its engrave shadow a hairline above or below it.
+    repaint (label.expanded (0, (int) std::ceil (Zanders::Draw::hairline (uiScale))));
 }
 
 void PreDropAudioProcessorEditor::paint (juce::Graphics& g)
@@ -541,15 +575,36 @@ void PreDropAudioProcessorEditor::paint (juce::Graphics& g)
     g.fillAll (t.plate.edge);
     face.plate.draw (g, getLocalBounds(), t, s);
 
-    paintHeader (g, s);
+    // Most repaints cover only a readout or two, so skip what lies outside them.
+    if (g.clipRegionIntersects (layout.header))
+        paintHeader (g, s);
 
     // An engraved divider between the meter and the faders.
     Zanders::Draw::engravedLineH (g, kPanelPad * s, w - kPanelPad * s, (float) layout.sliderSeparatorY, t, s);
 
-    paintSliderLabels (g, s);
+    if (g.clipRegionIntersects (layout.mixLabel.getUnion (layout.trimLabel).expanded (0, (int) std::ceil (Zanders::Draw::hairline (s)))))
+        paintSliderLabels (g, s);
 
-    if (reveal == Reveal::effects && ! isTrackMode())
+    if (showsDepthPanel())
         paintDepthPanel (g, s);
+}
+
+juce::Rectangle<int> PreDropAudioProcessorEditor::depthReadoutChangingArea (size_t index) const
+{
+    const float s    = uiScale;
+    const float line = Zanders::Draw::hairline (s);
+    const auto& r    = layout.depthReadouts[index];
+
+    // The LED, its socket's bevel and its glow (a drop shadow reaches its
+    // radius + 1 px past the lens).
+    const float glow = kDepthLed * s * 0.5f + (float) juce::jmax (1, juce::roundToInt (8.0f * s)) + 1.0f + line;
+    const auto  led  = juce::Rectangle (2.0f * glow, 2.0f * glow).withCentre (r.led);
+
+    // The value's line of text at the top of its box, and its engrave shadow.
+    // Kept clear of the source pill below, whose shadow reaches above it.
+    const auto value = r.value.withHeight (valueFontHeight * s).expanded (0.0f, line);
+
+    return led.getUnion (value).getSmallestIntegerContainer().expanded (1);
 }
 
 void PreDropAudioProcessorEditor::paintDepthPanel (juce::Graphics& g, float s) const
@@ -562,31 +617,24 @@ void PreDropAudioProcessorEditor::paintDepthPanel (juce::Graphics& g, float s) c
 
     // Under each knob its name, with an LED in the effect's colour lit by the
     // depth, and the value as a readout.
-    const auto nameFont  = Fonts::sans (11.0f * s, true, 0.12f);
-    const auto valueFont = Fonts::mono (10.0f * s);
-    const float led    = 6.0f * s;
-    const float ledGap = 4.0f * s;
+    const auto nameFont  = depthNameFont (s);
+    const auto valueFont = Fonts::mono (valueFontHeight * s);
 
     for (size_t i = 0; i < depthParamIds.size(); ++i)
     {
-        const auto  col     = layout.depthKnobs[i].toFloat();
-        const auto  dial    = depthSliders[i].getBounds().toFloat();
-        const float value   = paramValue (processorRef, depthParamIds[i]);
-        const float textTop = dial.getBottom() + 2.0f * s;
+        const auto& r = layout.depthReadouts[i];
+        if (! g.clipRegionIntersects (depthReadoutChangingArea (i).getUnion (r.name.getSmallestIntegerContainer())))
+            continue;   // a repaint of another column only
 
-        const float nameW = Zanders::Fonts::width (nameFont, depthNames[i]);
-        const float left  = col.getCentreX() - (led + ledGap + nameW) * 0.5f;
-        Zanders::Draw::led (g, { left + led * 0.5f, textTop + 6.0f * s }, led, depthColour ((int) i),
+        const float value = paramValue (processorRef, depthParamIds[i]);
+        Zanders::Draw::led (g, r.led, kDepthLed * s, depthColour ((int) i),
                             value > 0.0f ? juce::jmin (1.0f, 0.2f + 1.6f * value) : 0.0f, t, s);
 
         g.setFont (nameFont);
-        Zanders::Draw::engravedText (g, depthNames[i], juce::Rectangle (left + led + ledGap, textTop, nameW + 2.0f * s, 12.0f * s),
-                                     juce::Justification::centredLeft, t.ink.regular, t, s);
+        Zanders::Draw::engravedText (g, depthNames[i], r.name, juce::Justification::centredLeft, t.ink.regular, t, s);
 
         g.setFont (valueFont);
-        Zanders::Draw::engravedText (g, Format::percent (value),
-                                     juce::Rectangle (col.getX(), textTop + 12.0f * s, col.getWidth(), 13.0f * s),
-                                     juce::Justification::centredTop, t.ink.muted, t, s);
+        Zanders::Draw::engravedText (g, Format::percent (value), r.value, juce::Justification::centredTop, t.ink.muted, t, s);
     }
 }
 
@@ -723,9 +771,20 @@ void PreDropAudioProcessorEditor::resized()
             if (i + 1 < depthSliders.size())
                 knobs.removeFromLeft (kGap);
 
-            layout.depthKnobs[i] = col;                     // full column for name/value paint
-            depthSliders[i].setBounds (col.removeFromTop (dialSize)
-                                          .withSizeKeepingCentre (dialSize, dialSize));
+            depthSliders[i].setBounds (col.withHeight (dialSize).withSizeKeepingCentre (dialSize, dialSize));
+
+            // Under the knob, its LED and name centred together, and the value.
+            const auto  column  = col.toFloat();
+            const float textTop = (float) depthSliders[i].getBottom() + 2.0f * s;
+            const float nameW   = Zanders::Fonts::width (depthNameFont (s), depthNames[i]);
+            const float led     = kDepthLed * s;
+            const float ledGap  = kDepthLedGap * s;
+            const float left    = column.getCentreX() - (led + ledGap + nameW) * 0.5f;
+            layout.depthReadouts[i] = { { left + led * 0.5f, textTop + 6.0f * s },
+                                        { left + led + ledGap, textTop, nameW + 2.0f * s, 12.0f * s },
+                                        { column.getX(), textTop + 12.0f * s, column.getWidth(), 13.0f * s } };
+
+            col.removeFromTop (dialSize);
             col.removeFromTop (textBlock + pillGap);
             // Pills reach into the gaps between columns (a little apart from
             // each other) so a warning like 100% WET? fits in wider fonts too.
