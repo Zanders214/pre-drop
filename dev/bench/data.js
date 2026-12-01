@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796128192795,
+  "lastUpdate": 1796129574999,
   "repoUrl": "https://github.com/Zanders214/pre-drop",
   "entries": {
     "ZandersPreDrop DSP": [
@@ -1019,6 +1019,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "DSP load @48k/512",
             "value": 0.273,
+            "unit": "%"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "152227414+Zanders214@users.noreply.github.com",
+            "name": "Dennis Zanders",
+            "username": "Zanders214"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a41d8bd26a8b79762349d6f892d36559e582978b",
+          "message": "Merge pull request #34 from Zanders214/claude/sonar-fixes\n\nFix the open SonarCloud issues",
+          "timestamp": "2026-12-01T13:49:27+01:00",
+          "tree_id": "288b28189021063545c6e69cf2119b7296c22d98",
+          "url": "https://github.com/Zanders214/pre-drop/commit/a41d8bd26a8b79762349d6f892d36559e582978b"
+        },
+        "date": 1796129574224,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "processBlock",
+            "value": 40344.622,
+            "unit": "ns/block"
+          },
+          {
+            "name": "DSP load @48k/512",
+            "value": 0.378,
             "unit": "%"
           }
         ]
