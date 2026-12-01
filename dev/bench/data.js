@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796133690965,
+  "lastUpdate": 1796134710182,
   "repoUrl": "https://github.com/Zanders214/pre-drop",
   "entries": {
     "ZandersPreDrop DSP": [
@@ -1087,6 +1087,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "DSP load @48k/512",
             "value": 0.324,
+            "unit": "%"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "152227414+Zanders214@users.noreply.github.com",
+            "name": "Dennis Zanders",
+            "username": "Zanders214"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "aa22bb705b340f64e4647eb4d9c3e1e467f310ff",
+          "message": "Merge pull request #36 from Zanders214/claude/cheaper-rack-paint\n\nMake the Zanders rack keys, LEDs and legends cheaper to repaint",
+          "timestamp": "2026-12-01T15:15:52+01:00",
+          "tree_id": "76814c6c3e97773ef71ab6413b9c3c4b639f9363",
+          "url": "https://github.com/Zanders214/pre-drop/commit/aa22bb705b340f64e4647eb4d9c3e1e467f310ff"
+        },
+        "date": 1796134709829,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "processBlock",
+            "value": 34665.443,
+            "unit": "ns/block"
+          },
+          {
+            "name": "DSP load @48k/512",
+            "value": 0.325,
             "unit": "%"
           }
         ]
