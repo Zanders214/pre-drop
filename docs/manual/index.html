@@ -631,14 +631,15 @@ footer { margin-top: 36px; display: flex; flex-wrap: wrap; justify-content: spac
         <div class="unit-head"><span class="unit-num">09</span><h2 id="h-presets">Presets</h2></div>
         <div class="groove"></div>
         <p>The preset window in the header, between the name and MAIN, shows the preset in use. Its arrows load the previous and next preset. Click the name to open the presets panel.</p>
-        <p>The panel lists Init (the default sound) and every preset; PreDrop's own are marked FACTORY and an LED is lit by the one in use. Click a preset to load it and keep the panel open, so you can hear each one. Double-click to load it and close the panel. The arrow keys also step through the list.</p>
+        <p>The panel lists Init (the default sound) and every preset; PreDrop's own are marked FACTORY and an LED is lit by the one in use. Click a preset to load it and keep the panel open, so you can hear each one. Double-click to load it and close the panel. The arrow keys also step through the list. Close the panel with its cross, Esc, Return or a click outside it.</p>
         <ul>
           <li><strong>SAVE AS</strong> saves the current sound under a name you type.</li>
-          <li><strong>UPDATE</strong> saves the current sound over the preset in use, keeping its name. <strong>DELETE</strong> removes the preset in use from your presets folder after asking; the sound stays as it is.</li>
+          <li><strong>UPDATE</strong> saves the current sound over the preset in use, keeping its name. <strong>DELETE</strong> removes the preset in use from your presets folder after asking; the sound stays as it is. Both are greyed out while no saved preset is in use, such as after Init.</li>
           <li><strong>EXPORT</strong> writes a preset anywhere, to share it. <strong>IMPORT</strong> loads a preset file and keeps a copy in your presets folder.</li>
           <li><strong>FOLDER</strong> opens the presets folder.</li>
         </ul>
         <p>A preset is the sound: every effect's settings and depth, Mix, Output, the riser sample with its timing, and any VST3 reverb or delay with its settings. It leaves Amount, the role and the track levels alone. The preset in use is saved with your project.</p>
+        <p>A PreDrop set to TRACK has no preset window: its sound comes from the main, so choose presets on the main.</p>
         <p>Presets are <code>.predrop</code> files in <code>~/Library/Audio/Presets/Zanders/PreDrop</code> on a Mac and <code>%APPDATA%\Zanders\PreDrop\Presets</code> on Windows.</p>
 
         <h3>Factory presets</h3>
@@ -697,7 +698,7 @@ footer { margin-top: 36px; display: flex; flex-wrap: wrap; justify-content: spac
       </section>
     </main>
   </div>
-  <footer><span>ZandersAudio · PreDrop</span><span>User manual · November 2026</span></footer>
+  <footer><span>ZandersAudio · PreDrop</span><span>User manual · December 2026</span></footer>
 </div>
 
 <script>
