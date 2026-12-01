@@ -421,7 +421,7 @@ footer { margin-top: 36px; display: flex; flex-wrap: wrap; justify-content: spac
           <li>At the drop, let Amount fall straight back to 0%. PreDrop hears the fall and plays the downlifter over the drop.</li>
           <li>Too much? Pull <span class="lg">Mix</span> down to keep more of the dry sound, or lower <span class="lg">Output</span> if the peak gets loud.</li>
         </ol>
-        <p>To try a different sound, pick a preset from the <span class="win">Presets</span> window in the header.</p>
+        <p>To try a different sound, step through the presets with the arrows on the preset window in the header.</p>
       </section>
 
       <!-- 03 Main controls -->
@@ -630,18 +630,19 @@ footer { margin-top: 36px; display: flex; flex-wrap: wrap; justify-content: spac
         <i class="s tl"></i><i class="s tr"></i><i class="s bl"></i><i class="s br"></i>
         <div class="unit-head"><span class="unit-num">09</span><h2 id="h-presets">Presets</h2></div>
         <div class="groove"></div>
-        <p>The <span class="win">Presets</span> window in the header, between the name and the role, holds the presets. Pick one from its menu to load it.</p>
+        <p>The preset window in the header, between the name and MAIN, shows the preset in use. Its arrows load the previous and next preset. Click the name to open the presets panel.</p>
+        <p>The panel lists Init (the default sound) and every preset; PreDrop's own are marked FACTORY and an LED is lit by the one in use. Click a preset to load it and keep the panel open, so you can hear each one. Double-click to load it and close the panel. The arrow keys also step through the list.</p>
         <ul>
-          <li><strong>Init</strong>, at the top, goes back to PreDrop's default sound.</li>
-          <li><strong>Save preset…</strong> saves the current sound under a name you type.</li>
-          <li><strong>Export…</strong> writes a preset anywhere, to share it. <strong>Import…</strong> loads a preset file and keeps a copy in your presets folder.</li>
-          <li><strong>Show presets folder</strong> opens the folder.</li>
+          <li><strong>SAVE AS</strong> saves the current sound under a name you type.</li>
+          <li><strong>UPDATE</strong> saves the current sound over the preset in use, keeping its name. <strong>DELETE</strong> removes the preset in use from your presets folder after asking; the sound stays as it is.</li>
+          <li><strong>EXPORT</strong> writes a preset anywhere, to share it. <strong>IMPORT</strong> loads a preset file and keeps a copy in your presets folder.</li>
+          <li><strong>FOLDER</strong> opens the presets folder.</li>
         </ul>
         <p>A preset is the sound: every effect's settings and depth, Mix, Output, the riser sample with its timing, and any VST3 reverb or delay with its settings. It leaves Amount, the role and the track levels alone. The preset in use is saved with your project.</p>
         <p>Presets are <code>.predrop</code> files in <code>~/Library/Audio/Presets/Zanders/PreDrop</code> on a Mac and <code>%APPDATA%\Zanders\PreDrop\Presets</code> on Windows.</p>
 
         <h3>Factory presets</h3>
-        <p>Six presets are added the first time you open the menu. Delete any you don't want; they won't come back.</p>
+        <p>Six presets are added the first time you open the panel or use the arrows. Delete any you don't want; they won't come back.</p>
         <div class="table-wrap">
           <table class="spec">
             <thead><tr><th scope="col">Preset</th><th scope="col">Sound</th></tr></thead>
@@ -662,7 +663,7 @@ footer { margin-top: 36px; display: flex; flex-wrap: wrap; justify-content: spac
         <i class="s tl"></i><i class="s tr"></i><i class="s bl"></i><i class="s br"></i>
         <div class="unit-head"><span class="unit-num">10</span><h2 id="h-look">Appearance</h2></div>
         <div class="groove"></div>
-        <p>The theme switch in the header sets the look: <span class="lg">Light</span> (brushed aluminium), <span class="lg">Dark</span> (black anodised) or <span class="lg">Auto</span>, which follows your computer's setting. The choice is shared by every Zanders plug-in.</p>
+        <p>The theme switch under MAIN sets the look: <span class="lg">Light</span> (brushed aluminium), <span class="lg">Dark</span> (black anodised) or <span class="lg">Auto</span>, which follows your computer's setting. The choice is shared by every Zanders plug-in.</p>
         <p>The window can be resized: drag its corner and the whole panel scales up or down.</p>
       </section>
 

@@ -768,7 +768,7 @@ private:
         menu.addItem (1, "Load riser sample...");
         menu.addItem (2, "Use built-in noise", shown.name.isNotEmpty());
 
-        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&sourcePill),
+        Zanders::LookAndFeel::showMenu (menu, sourcePill,
                             [safe = juce::Component::SafePointer (this)] (int choice)
         {
             if (safe == nullptr)
@@ -809,7 +809,7 @@ private:
                           t.beatsPerBar == beats && t.beatUnit == unit);
         }
 
-        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&meterPill),
+        Zanders::LookAndFeel::showMenu (menu, meterPill,
                             [safe = juce::Component::SafePointer (this)] (int choice)
         {
             if (safe != nullptr && choice > 0)

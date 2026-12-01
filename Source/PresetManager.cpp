@@ -119,6 +119,31 @@ juce::String PresetManager::save (const juce::String& name)
     return {};
 }
 
+bool PresetManager::currentIsSaved() const
+{
+    const auto name = getCurrentName();
+    return name.isNotEmpty() && fileFor (name).existsAsFile();
+}
+
+juce::String PresetManager::update()
+{
+    if (! currentIsSaved())
+        return "There's no saved preset to update.";
+    return save (getCurrentName());
+}
+
+juce::String PresetManager::remove (const juce::String& name)
+{
+    const auto file = fileFor (name);
+    if (name.trim().isEmpty() || ! file.existsAsFile())
+        return "There's no preset called " + name.trim() + ".";
+    if (! file.deleteFile())
+        return "Couldn't delete " + file.getFullPathName() + ".";
+    if (getCurrentName() == file.getFileNameWithoutExtension())
+        setCurrentName ({});
+    return {};
+}
+
 juce::String PresetManager::exportTo (const juce::File& file) const
 {
     return write (capture(), file.withFileExtension (fileExtension));

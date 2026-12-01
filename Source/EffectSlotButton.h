@@ -160,7 +160,7 @@ private:
 
     void showMenu()
     {
-        buildMenu().showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this),
+        Zanders::LookAndFeel::showMenu (buildMenu(), *this,
                             [safe = juce::Component::SafePointer (this)] (int choice)
         {
             if (safe != nullptr && choice > 0)
