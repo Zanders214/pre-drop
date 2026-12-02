@@ -74,7 +74,9 @@ public:
     /** A reverb or delay supplied from outside (a hosted plugin), used in place
         of the built-in one. It gets the high-passed signal and must return its
         100%-wet output in place; the engine sets its level exactly as it would
-        the built-in effect's. Called on the audio thread. */
+        the built-in effect's. Called on the audio thread, once for each piece
+        of the host's block in order: one piece, unless the block is larger
+        than the engine was prepared for. */
     struct ExternalEffect
     {
         virtual ~ExternalEffect() = default;

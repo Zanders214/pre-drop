@@ -211,6 +211,27 @@ juce::String EffectPlugins::install (Slot slot, const juce::PluginDescription& d
     if (instance == nullptr)
         return "\"" + description.name + "\" couldn't be opened" + (error.isNotEmpty() ? ": " + error : juce::String ("."));
 
+    put (slot, std::move (instance), description, pluginState);
+    return {};
+}
+
+void EffectPlugins::adopt (Slot slot, std::unique_ptr<juce::AudioPluginInstance> instance)
+{
+    JUCE_ASSERT_MESSAGE_THREAD
+    if (instance == nullptr)
+    {
+        useBuiltIn (slot);
+        return;
+    }
+
+    const auto description = instance->getPluginDescription();
+    put (slot, std::move (instance), description, nullptr);
+    edited();
+}
+
+void EffectPlugins::put (Slot slot, std::unique_ptr<juce::AudioPluginInstance> instance,
+                         const juce::PluginDescription& description, const juce::MemoryBlock* pluginState)
+{
     // Stereo in and out, where the plug-in allows it (set before preparing).
     juce::AudioProcessor::BusesLayout stereo;
     stereo.inputBuses.add (juce::AudioChannelSet::stereo());
@@ -234,7 +255,6 @@ juce::String EffectPlugins::install (Slot slot, const juce::PluginDescription& d
     state.name    = description.name;
     state.missing = {};
     state.handoff.send (std::move (effect));
-    return {};
 }
 
 void EffectPlugins::useBuiltIn (Slot slot)

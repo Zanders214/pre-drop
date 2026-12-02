@@ -1497,6 +1497,90 @@ float deviationFrom (PreDropAudioProcessor& p, float factor, int blocks)
 }
 
 // Counts the host being told that something saved with the project changed.
+// A stand-in for what PreDrop's own VST3 can't show as a hosted plug-in: it
+// notes the position the playhead gives each block, and has a knob, a mode
+// switch hosts can't automate, and two readouts it moves itself as it plays
+// (a level, like a VST3's output parameter, and a gain-reduction meter).
+struct StandInPlugin final : juce::AudioPluginInstance
+{
+    struct Parameter final : juce::AudioPluginInstance::HostedParameter
+    {
+        Parameter (const char* parameterId, bool automatable, Category kind)
+            : id (parameterId), canAutomate (automatable), category (kind) {}
+
+        float getValue() const override                                  { return value; }
+        void setValue (float newValue) override                          { value = newValue; }
+        float getDefaultValue() const override                           { return 0.0f; }
+        juce::String getName (int maximumLength) const override         { return id.substring (0, maximumLength); }
+        juce::String getLabel() const override                           { return {}; }
+        float getValueForText (const juce::String& text) const override { return text.getFloatValue(); }
+        bool isAutomatable() const override                              { return canAutomate; }
+        Category getCategory() const override                            { return category; }
+        juce::String getParameterID() const override                     { return id; }
+
+        const juce::String id;
+        const bool         canAutomate;
+        const Category     category;
+        std::atomic<float> value { 0.0f };
+    };
+
+    StandInPlugin()
+        : AudioPluginInstance (BusesProperties().withInput  ("In",  juce::AudioChannelSet::stereo())
+                                                .withOutput ("Out", juce::AudioChannelSet::stereo()))
+    {
+        using C = juce::AudioProcessorParameter::Category;
+        addHostedParameter (std::make_unique<Parameter> ("knob", true, C::genericParameter));
+        addHostedParameter (std::make_unique<Parameter> ("mode", false, C::genericParameter));
+        addHostedParameter (std::make_unique<Parameter> ("level", false, C::genericParameter));
+        addHostedParameter (std::make_unique<Parameter> ("reduction", true, C::compressorLimiterGainReductionMeter));
+        positions.reserve (64);
+    }
+
+    juce::AudioProcessorParameter& knob() const      { return *getParameters()[0]; }
+    juce::AudioProcessorParameter& mode() const      { return *getParameters()[1]; }
+
+    void processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) override
+    {
+        if (auto* head = getPlayHead())
+            if (const auto position = head->getPosition())
+                positions.push_back (*position);
+
+        ++blocks;
+        const float reading = (blocks % 2 == 0) ? 0.25f : 0.75f;
+        getParameters()[2]->setValueNotifyingHost (reading);
+        getParameters()[3]->setValueNotifyingHost (1.0f - reading);
+        buffer.clear();
+    }
+
+    void fillInPluginDescription (juce::PluginDescription& description) const override
+    {
+        description.name = description.descriptiveName = "Stand-in";
+        description.pluginFormatName  = "Test";
+        description.fileOrIdentifier  = "stand-in";
+        description.numInputChannels  = 2;
+        description.numOutputChannels = 2;
+    }
+
+    const juce::String getName() const override                  { return "Stand-in"; }
+    void prepareToPlay (double, int) override                    {}
+    void releaseResources() override                             {}
+    double getTailLengthSeconds() const override                 { return 0.0; }
+    bool acceptsMidi() const override                            { return false; }
+    bool producesMidi() const override                           { return false; }
+    juce::AudioProcessorEditor* createEditor() override          { return nullptr; }
+    bool hasEditor() const override                              { return false; }
+    int getNumPrograms() override                                { return 1; }
+    int getCurrentProgram() override                             { return 0; }
+    void setCurrentProgram (int) override                        {}
+    const juce::String getProgramName (int) override             { return {}; }
+    void changeProgramName (int, const juce::String&) override   {}
+    void getStateInformation (juce::MemoryBlock&) override       {}
+    void setStateInformation (const void*, int) override         {}
+
+    std::vector<juce::AudioPlayHead::PositionInfo> positions;
+    int blocks = 0;
+};
+
 struct StateChangeCounter : juce::AudioProcessorListener
 {
     std::atomic<int> count { 0 };
@@ -1558,6 +1642,30 @@ void testHostHearsOfChanges()
     silence.clear();
     juce::MidiBuffer midi;
     check (staysQuiet ([&] { p.processBlock (silence, midi); }), "nor does playing");
+
+    // A hosted plug-in moving its own readouts as it plays isn't an edit
+    // either. The user changing its settings is, automatable or not.
+    {
+        auto standIn = std::make_unique<StandInPlugin>();
+        auto* plugin = standIn.get();
+        check (tells ([&] { p.getEffectPlugins().adopt (Slot::reverb, std::move (standIn)); }), "putting a plug-in in a slot");
+        check (staysQuiet ([&]
+               {
+                   for (int i = 0; i < 8; ++i)
+                       p.processBlock (silence, midi);
+               }) && plugin->blocks >= 8,
+               "nor does playing a hosted plug-in that moves its level and gain-reduction readouts ("
+                   + std::to_string (plugin->blocks) + " blocks)");
+        check (tells ([&] { plugin->knob().setValueNotifyingHost (0.7f); }), "turning a hosted plug-in's knob");
+        check (tells ([&]
+               {
+                   auto& mode = plugin->mode();
+                   mode.beginChangeGesture();
+                   mode.setValueNotifyingHost (1.0f);
+                   mode.endChangeGesture();
+               }), "switching a setting of its that hosts can't automate");
+        p.getEffectPlugins().useBuiltIn (Slot::reverb);
+    }
 
     const juce::File vst3 (PREDROP_TEST_VST3);
     if (vst3.exists())
@@ -1792,7 +1900,9 @@ void testEffectPluginHostIntegration()
     juce::MidiBuffer midi;
     p.processBlock (buffer, midi);
     auto* hosted = p.getEffectPlugins().getInstance (Slot::delay);
-    check (hosted != nullptr && hosted->getPlayHead() == &hostPlayHead,
+    const auto* given = hosted != nullptr ? hosted->getPlayHead() : nullptr;
+    const auto heard = given != nullptr ? given->getPosition() : juce::Optional<juce::AudioPlayHead::PositionInfo>();
+    check (heard.hasValue() && heard->getIsPlaying() && juce::exactlyEqual (heard->getBpm().orFallback (0.0), 128.0),
            "a hosted plug-in gets the host's playhead (tempo, position, transport)");
     check (p.getEffectPlugins().getInstance (Slot::reverb) == nullptr, "an empty slot has no plug-in instance");
 
@@ -1815,6 +1925,91 @@ void testEffectPluginHostIntegration()
            "saved before it's loaded, the restored plug-in is kept");
     check (pumpUntil ([&] { return restored.getEffectPlugins().getName (Slot::delay) == "ZandersPreDrop"; }),
            "the message thread loads it right after");
+}
+
+// Playing at 120 BPM in 4/4 at 48 kHz (24000 samples a beat), a few
+// samples before the second bar.
+struct BarLinePlayHead : juce::AudioPlayHead
+{
+    static constexpr double ppq = 3.95;
+    static constexpr juce::int64 samples = 94800;
+    bool playing = true;
+
+    juce::Optional<PositionInfo> getPosition() const override
+    {
+        PositionInfo info;
+        info.setIsPlaying (playing);
+        info.setBpm (120.0);
+        info.setTimeSignature (TimeSignature { 4, 4 });
+        info.setTimeInSamples (samples);
+        info.setTimeInSeconds ((double) samples / 48000.0);
+        info.setPpqPosition (ppq);
+        info.setPpqPositionOfLastBarStart (0.0);
+        info.setBarCount (0);
+        return info;
+    }
+};
+
+void testHostedPlayheadInPieces()
+{
+    std::printf ("A hosted plug-in in a block larger than prepared:\n");
+    using Slot = PreDropAudioProcessor::EffectSlot;
+
+    // A host handing over 2048 samples after preparing for 512 has PreDrop
+    // run them as four pieces. Each must reach a hosted plug-in with the
+    // position the host would have given a block starting there.
+    PreDropAudioProcessor p;
+    p.prepareToPlay (48000.0, 512);
+    auto standIn = std::make_unique<StandInPlugin>();
+    auto* plugin = standIn.get();
+    p.getEffectPlugins().adopt (Slot::reverb, std::move (standIn));
+
+    BarLinePlayHead host;
+    p.setPlayHead (&host);
+    juce::AudioBuffer<float> buffer (2, 2048);
+    juce::MidiBuffer midi;
+    const auto play = [&]
+    {
+        buffer.clear();
+        plugin->positions.clear();
+        p.processBlock (buffer, midi);
+        return plugin->positions;
+    };
+
+    const auto pieces = play();
+    check (pieces.size() == 4, "it is handed the block as four pieces (" + std::to_string (pieces.size()) + ")");
+    bool samplesMove = pieces.size() == 4, beatsMove = pieces.size() == 4;
+    for (size_t i = 0; i < pieces.size(); ++i)
+    {
+        const auto offset = (juce::int64) (512 * i);
+        samplesMove = samplesMove && pieces[i].getTimeInSamples().orFallback (-1) == BarLinePlayHead::samples + offset
+                                  && std::abs (pieces[i].getTimeInSeconds().orFallback (-1.0) - (double) (BarLinePlayHead::samples + offset) / 48000.0) < 1.0e-9;
+        beatsMove = beatsMove && std::abs (pieces[i].getPpqPosition().orFallback (-1.0) - (BarLinePlayHead::ppq + (double) offset / 24000.0)) < 1.0e-9;
+    }
+    check (samplesMove, "each piece reports its own sample position and time");
+    check (beatsMove, "and its own beat position");
+    check (pieces.size() == 4
+             && juce::exactlyEqual (pieces[2].getPpqPositionOfLastBarStart().orFallback (-1.0), 0.0) && pieces[2].getBarCount().orFallback (-1) == 0
+             && juce::exactlyEqual (pieces[3].getPpqPositionOfLastBarStart().orFallback (-1.0), 4.0) && pieces[3].getBarCount().orFallback (-1) == 1,
+           "the piece past the bar line reports the new bar");
+
+    // A stopped transport stays where it is.
+    host.playing = false;
+    const auto stopped = play();
+    check (stopped.size() == 4 && std::all_of (stopped.begin(), stopped.end(), [] (const auto& position)
+           {
+               return position.getTimeInSamples().orFallback (-1) == BarLinePlayHead::samples
+                   && juce::exactlyEqual (position.getPpqPosition().orFallback (-1.0), BarLinePlayHead::ppq);
+           }), "stopped, every piece reports the host's position");
+
+    // A block that fits is one piece, at just the position the host gives.
+    host.playing = true;
+    buffer.setSize (2, 512, false, false, true);
+    const auto whole = play();
+    check (whole.size() == 1 && whole[0].getTimeInSamples().orFallback (-1) == BarLinePlayHead::samples
+             && juce::exactlyEqual (whole[0].getPpqPosition().orFallback (-1.0), BarLinePlayHead::ppq),
+           "a block that fits gets the host's position as it is");
+    p.setPlayHead (nullptr);
 }
 
 void testHostedEffectEdges()
@@ -2627,6 +2822,7 @@ int main()
     testHostHearsOfChanges();
     testHostedEffectEdges();
     testEffectPluginHostIntegration();
+    testHostedPlayheadInPieces();
     testEmptyTrackList();
     testUnboundIndicators();
     testButtonStates();

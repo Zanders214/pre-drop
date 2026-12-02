@@ -875,17 +875,26 @@ void testOversizedBlocks()
                                     + std::to_string (worst) + ")");
     }
 
-    // An external effect never sees more than it was prepared for either.
+    // An external effect never sees more than it was prepared for either, and
+    // is handed every piece, in order (a hosted plug-in's playhead counts on it).
     struct LargestBlock : PreDropEngine::ExternalEffect
     {
         int largest = 0;
-        void process (float* const*, int, int numSamples) noexcept override { largest = std::max (largest, numSamples); }
+        std::vector<int> pieces;
+        void process (float* const*, int, int numSamples) noexcept override
+        {
+            largest = std::max (largest, numSamples);
+            pieces.push_back (numSamples);
+        }
     } effect;
+    effect.pieces.reserve (8);
     auto e = makeEngine();
     e->setExternalEffects (&effect, nullptr);
     auto big = makeSine (sr, 330.0, 4 * prepared + 7);
     e->process (big);
     check (effect.largest == prepared, "an external effect is handed pieces no bigger than the prepared block");
+    check (effect.pieces == std::vector<int> { prepared, prepared, prepared, prepared, 7 },
+           "and every piece of the block, in order");
 }
 
 // ---- Test 4: the editor's visual model stays in lock-step with the DSP. --------
