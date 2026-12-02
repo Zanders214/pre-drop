@@ -1,5 +1,8 @@
 #pragma once
 
+#include <array>
+#include <atomic>
+
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include "LinkHub.h"
@@ -59,6 +62,8 @@ public:
     juce::String getLinkName() const override { return getTrackName(); }
     float getLinkLevel (LinkHub::Effect effect) const override;
     void  setLinkLevel (LinkHub::Effect effect, float level) override;
+    void  beginLinkGesture (LinkHub::Effect effect) override;
+    void  endLinkGesture (LinkHub::Effect effect) override;
 
     /** State property holding a track name typed into PreDrop. */
     static const juce::Identifier trackNameTag;
@@ -76,6 +81,7 @@ private:
     juce::String          hostName;
     bool                  registered       = false;   // in the hub's track list
     bool                  registeredReturn = false;   // in the hub's return list
+    std::array<std::atomic<bool>, LinkHub::numEffects> inGesture {};   // a drag's gesture is open
 
     JUCE_DECLARE_NON_COPYABLE (TrackLink)
 };

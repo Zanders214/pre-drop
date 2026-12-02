@@ -100,6 +100,12 @@ void EffectPlugins::restoreFrom (const juce::ValueTree& state)
     const auto plugins = state.getChildWithName (stateTag);
     if (juce::MessageManager::existsAndIsCurrentThread())
     {
+        // This one is newer than any restore still waiting for the message
+        // thread: that one must neither be saved nor load over it later.
+        {
+            const juce::ScopedLock sl (lock);
+            pendingRestore = {};
+        }
         restoreAll (plugins);
         return;
     }
@@ -130,7 +136,7 @@ void EffectPlugins::restoreAll (const juce::ValueTree& saved)
         if (slot.isValid())
             restore ((Slot) i, slot);
         else
-            useBuiltIn ((Slot) i);
+            installBuiltIn ((Slot) i);
     }
 }
 
@@ -139,7 +145,7 @@ void EffectPlugins::restore (Slot slot, const juce::ValueTree& saved)
     juce::PluginDescription description;
     if (auto xml = juce::parseXML (saved["description"].toString()); xml == nullptr || ! description.loadFromXml (*xml))
     {
-        useBuiltIn (slot);
+        installBuiltIn (slot);
         return;
     }
 
@@ -159,7 +165,7 @@ void EffectPlugins::restore (Slot slot, const juce::ValueTree& saved)
         || ! juce::File (description.fileOrIdentifier).exists()
         || install (slot, description, &pluginState).isNotEmpty())
     {
-        useBuiltIn (slot);
+        installBuiltIn (slot);
         const juce::ScopedLock sl (lock);
         slots[(size_t) slot].missing = saved.createCopy();
     }
@@ -181,8 +187,14 @@ juce::String EffectPlugins::load (Slot slot, const juce::File& plugin)
         return "\"" + plugin.getFileName() + "\" couldn't be read as a VST3 plug-in.";
 
     for (const auto* type : types)
-        if (! type->isInstrument)
-            return install (slot, *type, nullptr);
+    {
+        if (type->isInstrument)
+            continue;
+        auto error = install (slot, *type, nullptr);
+        if (error.isEmpty())
+            edited();
+        return error;
+    }
 
     return "\"" + types[0]->name + "\" is an instrument; choose an effect.";
 }
@@ -206,6 +218,7 @@ juce::String EffectPlugins::install (Slot slot, const juce::PluginDescription& d
 
     if (pluginState != nullptr && ! pluginState->isEmpty())
         instance->setStateInformation (pluginState->getData(), (int) pluginState->getSize());
+    instance->addListener (&watcher);   // after the restore, which isn't an edit
 
     auto effect = std::make_unique<HostedEffect> (std::move (instance), description);
 
@@ -223,6 +236,12 @@ juce::String EffectPlugins::install (Slot slot, const juce::PluginDescription& d
 }
 
 void EffectPlugins::useBuiltIn (Slot slot)
+{
+    installBuiltIn (slot);
+    edited();
+}
+
+void EffectPlugins::installBuiltIn (Slot slot)
 {
     JUCE_ASSERT_MESSAGE_THREAD
     auto none = std::make_unique<HostedEffect>();

@@ -3,6 +3,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <array>
 #include <atomic>
+#include <functional>
 #include <memory>
 
 #include "HostedEffect.h"
@@ -30,6 +31,11 @@ public:
     /** Loads a VST3 into a slot. Returns why it couldn't, or empty on success. */
     juce::String load (Slot slot, const juce::File& plugin);
     void useBuiltIn (Slot slot);
+
+    /** Called after the user changes a slot (load(), useBuiltIn()) or edits a
+        loaded plug-in, not after a restore: the processor tells the host the
+        project has changed. A plug-in's own edits can come from any thread. */
+    std::function<void()> onEdited;
 
     /** The slot's plug-in name, or empty for the built-in effect. */
     juce::String getName (Slot slot) const;
@@ -76,6 +82,22 @@ private:
     void restoreAll (const juce::ValueTree& saved);
     void restore (Slot slot, const juce::ValueTree& saved);
     juce::String install (Slot slot, const juce::PluginDescription& description, const juce::MemoryBlock* pluginState);
+    void installBuiltIn (Slot slot);   // useBuiltIn(), without onEdited
+    void edited() const { if (onEdited != nullptr) onEdited(); }
+
+    // Hears a loaded plug-in's own changes: its parameters, or settings it
+    // reports as changed. Outlives the plug-ins (declared before the slots).
+    struct EditWatcher : juce::AudioProcessorListener
+    {
+        explicit EditWatcher (const EffectPlugins& o) : owner (o) {}
+        void audioProcessorParameterChanged (juce::AudioProcessor*, int, float) override { owner.edited(); }
+        void audioProcessorChanged (juce::AudioProcessor*, const ChangeDetails& details) override
+        {
+            if (details.nonParameterStateChanged)
+                owner.edited();
+        }
+        const EffectPlugins& owner;
+    };
 
     // `latest` is the plug-in most recently sent, which stays alive until a
     // newer one replaces it, so the message thread can use it (for its window
@@ -92,6 +114,7 @@ private:
 
     juce::AudioPluginFormatManager formats;
     juce::CriticalSection          lock;
+    EditWatcher                    watcher { *this };
     std::array<SlotState, 2>       slots;
     std::atomic<double>            sampleRate { 0.0 };   // 0 until prepare()
     int                            blockSize = 512;

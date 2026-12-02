@@ -126,7 +126,7 @@ protected:
         if (result == 1 && ! confirmButton.isEnabled())
             return;
         if (onFinish != nullptr)
-            onFinish (result);   // deletes this
+            onFinish (result);   // takes this off the editor, to be deleted once the click returns
     }
 
     /** Where what the prompt shows goes, in this component. */
@@ -254,6 +254,7 @@ public:
     ~PresetButton() override
     {
         prompt.reset();
+        retiredPrompt.reset();
         panel.reset();
     }
 
@@ -428,7 +429,7 @@ public:
         if (naming == nullptr)
             return;
         const auto newName = naming->field().getText();
-        prompt.reset();
+        dismissPrompt();
         if (result == 1)
             saveAs (newName);
         afterPrompt();
@@ -451,7 +452,7 @@ public:
         if (deleting == nullptr)
             return;
         const auto doomed = deleting->getPresetName();
-        prompt.reset();
+        dismissPrompt();
         if (result == 1)
             report (presets.remove (doomed), "Couldn't delete the preset");
         afterPrompt();
@@ -459,6 +460,33 @@ public:
 
     PresetNamePrompt*   getPrompt() noexcept       { return dynamic_cast<PresetNamePrompt*> (prompt.get()); }
     PresetDeletePrompt* getDeletePrompt() noexcept { return dynamic_cast<PresetDeletePrompt*> (prompt.get()); }
+
+    /** Exports to the file picked in the save dialog. A preset always gets
+        the .predrop extension; when that changes the name the dialog checked,
+        a preset already there is only replaced once the user says so. */
+    void exportChosen (const juce::File& chosen)
+    {
+        const auto target = chosen.withFileExtension (PresetManager::fileExtension);
+        if (target == chosen || ! target.exists())
+        {
+            report (presets.exportTo (target), "Couldn't export the preset");
+            return;
+        }
+
+        juce::AlertWindow::showAsync (juce::MessageBoxOptions()
+                                          .withIconType (juce::MessageBoxIconType::QuestionIcon)
+                                          .withTitle ("Replace " + target.getFileName() + "?")
+                                          .withMessage ("A preset called " + target.getFileName()
+                                                        + " is already there. Replace it with this one?")
+                                          .withButton ("Replace")   // 1
+                                          .withButton ("Cancel")    // 0
+                                          .withAssociatedComponent (this),
+                                      [safe = juce::Component::SafePointer (this), target] (int result)
+                                      {
+                                          if (safe != nullptr && result == 1)
+                                              report (safe->presets.exportTo (target), "Couldn't export the preset");
+                                      });
+    }
 
 private:
     /** A part of the window that clicks: painted by the window. */
@@ -497,6 +525,22 @@ private:
         return getTopLevelComponent();
     }
 
+    // Takes the prompt off the editor now, and deletes it once the call that
+    // finished it (one of its own keys) has returned.
+    void dismissPrompt()
+    {
+        if (prompt == nullptr)
+            return;
+        if (auto* parent = prompt->getParentComponent())
+            parent->removeChildComponent (prompt.get());
+        retiredPrompt = std::move (prompt);
+        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer (this)]
+        {
+            if (safe != nullptr)
+                safe->retiredPrompt.reset();
+        });
+    }
+
     void afterPrompt()
     {
         refresh();
@@ -532,7 +576,7 @@ private:
                               [safe = juce::Component::SafePointer (this)] (const juce::FileChooser& fc)
         {
             if (safe != nullptr && fc.getResult() != juce::File())
-                report (safe->presets.exportTo (fc.getResult()), "Couldn't export the preset");
+                safe->exportChosen (fc.getResult());
         });
     }
 
@@ -566,6 +610,7 @@ private:
     Zone                               next;
     Zone                               name;
     std::unique_ptr<PresetPrompt>      prompt;   // naming or deleting, over the editor
+    std::unique_ptr<PresetPrompt>      retiredPrompt;   // a finished one, until its key's click returns
     std::unique_ptr<PresetPanel>       panel;
     std::unique_ptr<juce::FileChooser> chooser;
     juce::String                       shownName { "?" };   // forces the first label

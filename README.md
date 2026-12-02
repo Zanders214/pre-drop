@@ -253,7 +253,9 @@ Pro Tools Developer.
 #### Signing
 
 The release workflow signs the AAX with PACE's `wraptool` when these repository
-secrets are set, and leaves it unsigned (with a notice in the run) when none are:
+secrets are set, and leaves it unsigned (with a notice in the run) when none are
+(the macOS plug-ins, app and installer have their own; see
+[Signing the macOS release](#signing-the-macos-release)):
 
 | Secret | Used for |
 |---|---|
@@ -278,6 +280,22 @@ wraptool sign --verbose --account <account> --password <password> --wcguid <wcgu
 
 On Windows, use `--keyfile <cert.pfx> --keypassword <password>` in place of `--signid`.
 
+#### Signing the macOS release
+
+Unsigned, the macOS installer and what it installs make Gatekeeper warn. The release
+workflow signs and notarizes them in three steps, each taken when its secrets are set
+(all of a step's, or none: a step half set up fails the release) and each needing the
+one before:
+
+| Step | Secrets | What it does |
+|---|---|---|
+| Code signing | `APPLE_CERTIFICATE_P12`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGN_ID` (the AAX's, above) | Signs the VST3, AU and standalone app with the hardened runtime and a secure timestamp. The app gets JUCE's entitlements from `CMakeLists.txt`: audio input, and loading other developers' VST3s into its effect slots |
+| Installer signing | `APPLE_INSTALLER_CERTIFICATE_P12`, `APPLE_INSTALLER_CERTIFICATE_PASSWORD` | Base64 of your Developer ID Installer certificate (`.p12`) and its password |
+| | `APPLE_INSTALLER_SIGN_ID` | That certificate's identity, e.g. `Developer ID Installer: Name (TEAMID)` |
+| Notarization | `APPLE_NOTARY_APPLE_ID`, `APPLE_NOTARY_PASSWORD`, `APPLE_TEAM_ID` | The Apple ID, an app-specific password for it and your team ID, for `notarytool`. The installer is submitted, and stapled once Apple accepts it. The AAX is then also signed with the hardened runtime (`wraptool --extrasigningoptions`) |
+
+Every certificate goes into one temporary keychain, deleted at the end of the job.
+
 ## Tests
 
 The DSP core (`PreDropEngine`) has a headless, framework-free test harness, and
@@ -300,11 +318,11 @@ Source/
   EffectPlugins.{h,cpp}      the VST3 reverb / delay slots: loading, saving, windows, audio hand-over
   EffectSettings.h           the built-in effects' settings (reverb size, delay time, slopes...) and their parameters
   PresetManager.{h,cpp}      presets: the sound as a .predrop file, saved, loaded, exported and imported
-  PluginEditor.{h,cpp}       "Neon Clean" editor: knob + chips + curve + sliders
-  PreDropLookAndFeel.{h,cpp} custom knob (gradient ring) and Mix/Output sliders
-  EffectChips.h              HPF/REV/DLY/RIS status chips (read-only indicators)
-  BuildUpCurve.h             44-bar energy histogram; second handle on Amount
-  PreDropTheme.h             shared palette, fonts, colour + value formatting
+  PluginEditor.{h,cpp}       the editor, in the Zanders rack look: Amount dial, LEDs, curve, faders
+  PreDropLookAndFeel.h       which Zanders::LookAndFeel each control uses (the dial, keys, knobs)
+  EffectChips.h              HPF/REV/DLY/RIS status LEDs (read-only indicators)
+  BuildUpCurve.h             the build-up curve as a 30-column LED meter; second handle on Amount
+  PreDropTheme.h             PreDrop's names for the Zanders colours and fonts, value formatting
   PreDropVisualModel.h       pure macro -> indicator math (mirrors mapMacro)
   PreDropEngine.h            host-agnostic DSP core (the effect chain)
   MacroMapping.h             how Amount and the depths map to each effect's targets, and its calibration
@@ -312,6 +330,8 @@ Source/
   DropRelease.h              the downlifter: notices the drop, then the falling noise and ringing tails
   RiserSample.h              a user riser sample, resampled / loop-crossfaded / level-matched
   RtHandoff.h                lock-free hand-over of objects to the audio thread
+  RawParameters.h            every parameter's live value, found once, read on the audio thread
+  RtSafety.h                 PREDROP_RT_NONBLOCKING: arms RealtimeSanitizer on the audio callback
   HostedEffect.h             a VST3 effect standing in for the reverb / delay, and its window
   EffectSlotButton.h         the reverb / delay source pill: built-in or a VST3, its menu and warnings
   LinkHub.h                  process-wide link between the MAIN and its TRACK / RETURN instances
@@ -322,18 +342,25 @@ Source/
   SettingKnob.h              a small knob for one effect setting, with its name and value
   PresetButton.h             the preset window (arrows, name) and the save / delete prompts
   PresetPanel.h              the presets panel: the list and the save, update, delete, import, export keys
+  Zanders/                   the shared Zanders Plugins Designs look, kept free of PreDrop specifics:
+    ZandersTheme.{h,cpp}       light and dark palettes, the Auto / Light / Dark choice, legend and readout fonts
+    ZandersDraw.h              drawing the faceplate's parts: plate, screws, legends, windows, keys, LEDs, knobs
+    ZandersLookAndFeel.{h,cpp} JUCE's controls in that look: keys, knobs and the dial, faders, menus
+    ZandersThemeSwitch.h       the header's Auto / Light / Dark switch
 Tests/
   PreDropEngineTests.cpp        framework-free DSP tests + UI/DSP coupling check
   PreDropVisualModelTests.cpp   framework-free tests for the editor's numeric model
   PluginTests.cpp               processor + editor: params, state, audio, offscreen renders
+  rt_check.cpp                  drives the audio callback under RealtimeSanitizer (see CI)
 ```
 
 ## UI
 
-The editor recreates the **"Direction D — Neon Clean"** design natively in JUCE
-(no WebView): a multicolour progress-ring **Amount** knob with a centred readout,
-four effect status chips (the HPF cutoff, and each other effect's Amount × depth), a
-live build-up energy histogram you can also drag to set Amount, Mix / Output sliders,
+The editor draws the shared **Zanders Plugins Designs** rack look natively in JUCE
+(no WebView), on a brushed-metal (light) or black anodised (dark) faceplate that the
+header's Auto / Light / Dark switch picks: a knurled **Amount** dial over an engraved
+scale, four effect status LEDs (the HPF cutoff, and each other effect's Amount × depth),
+the build-up curve as an LED meter you can also drag to set Amount, Mix / Output faders,
 the EFFECTS panel of depth knobs, each with its source pill beneath, a view per effect
 for its settings (the RISER view also shows the sample's waveform and timing), the
 DOWNLIFTER's view, and a preset pill in the header. Indicator values are derived from Amount and
@@ -341,16 +368,19 @@ the depths through `PreDropVisualModel`, whose cutoff/engagement math is unit-te
 against `MacroMapping::mapMacro` so the UI never drifts from the DSP. The face is
 authored at 360 px and scales proportionally (resizable, fixed aspect ratio).
 
-Typography targets Space Grotesk (UI) + JetBrains Mono (numbers), used when the
-host has them and falling back to the platform sans / monospaced face otherwise —
-bundling the TTFs as `BinaryData` is a localized swap in `PreDropTheme.h`.
+Legends are set in Barlow Condensed and readouts in IBM Plex Mono when the computer
+has them, falling back to the closest it has (Arial Narrow or another condensed sans;
+the default mono) — see `Zanders::Fonts` in `Zanders/ZandersTheme.h`. Bundling the
+TTFs as `BinaryData` would be a change there alone.
 
 ## CI
 
 GitHub Actions builds on Linux/macOS/Windows, runs the unit tests, and validates the
 VST3 with [`pluginval`](https://github.com/Tracktion/pluginval) at strictness level 5.
-The macOS and Windows jobs also upload the unsigned AAX as its own artifact
-(`PreDrop-AAX-macOS` / `PreDrop-AAX-Windows`).
+Every OS uses the same pinned pluginval release. The macOS and Windows jobs also
+upload the unsigned AAX as its own artifact (`PreDrop-AAX-macOS` /
+`PreDrop-AAX-Windows`). A RealtimeSanitizer job builds `Tests/rt_check.cpp` with
+clang 20 and fails if the audio callback allocates, locks or makes a system call.
 
 When a pull request from `dev` is merged into `main`, the release workflow builds and
 tests all three platforms and publishes a GitHub Release containing:
@@ -364,5 +394,6 @@ The macOS installer puts the VST3 in `/Library/Audio/Plug-Ins/VST3`, the AU in
 `/Library/Application Support/Avid/Audio/Plug-Ins`, and the standalone app in
 `/Applications`. On Windows, copy the ZIP's `AAX/ZandersPreDrop.aaxplugin` to
 `C:\Program Files\Common Files\Avid\Audio\Plug-Ins`. After installation, restart
-your DAW so it scans the newly installed plug-in. The AAX is only PACE-signed when
-the signing secrets are set (see [Signing](#signing)).
+your DAW so it scans the newly installed plug-in. The AAX is only PACE-signed, and the
+macOS release only signed and notarized, when the signing secrets are set (see
+[Signing](#signing) and [Signing the macOS release](#signing-the-macos-release)).

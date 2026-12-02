@@ -9,6 +9,26 @@ namespace
     // Largest file accepted, so a stray long recording can't bloat the project.
     constexpr juce::int64 maxFileBytes = 64 * 1024 * 1024;
 
+    // Sample rates a riser file may have. A file's header is only trusted
+    // within these: a damaged or crafted one could otherwise claim a rate that
+    // makes an hour of audio look like a few seconds.
+    constexpr double minFileRate = 1000.0;
+    constexpr double maxFileRate = 384000.0;
+
+    // How many sample frames the file really holds. The header says, but in a
+    // damaged or crafted WAV it can claim far more than the file has (JUCE
+    // reads the missing part as silence). Uncompressed audio takes a fixed
+    // number of bytes per frame, so it can't be longer than the file allows.
+    juce::int64 framesIn (const juce::AudioFormatReader& reader, juce::int64 fileBytes)
+    {
+        const bool uncompressed = reader.getFormatName() == juce::WavAudioFormat().getFormatName()
+                               || reader.getFormatName() == juce::AiffAudioFormat().getFormatName();
+        const auto bytesPerFrame = (juce::int64) reader.numChannels * reader.bitsPerSample / 8;
+        if (uncompressed && bytesPerFrame > 0)
+            return juce::jmin (reader.lengthInSamples, fileBytes / bytesPerFrame);
+        return reader.lengthInSamples;
+    }
+
     // Columns in a sample's outline (the UI draws it at any width from these).
     constexpr int outlineColumns = 1024;
 
@@ -119,25 +139,35 @@ juce::String RiserSource::load (const juce::File& file)
     if (! file.loadFileAsData (fileData))
         return "\"" + file.getFileName() + "\" could not be read.";
 
-    return loadFromData (fileData, file.getFileName(), nullptr, true);
+    auto error = loadFromData (fileData, file.getFileName(), nullptr, true);
+    if (error.isEmpty())
+        edited();
+    return error;
 }
 
 juce::String RiserSource::loadFromData (const juce::MemoryBlock& fileData, const juce::String& name,
                                         const RiserTiming* savedTiming, bool followProject)
 {
+    // Saved sets and presets carry the file too, so it's checked here as well
+    // as in load().
+    if ((juce::int64) fileData.getSize() > maxFileBytes)
+        return "\"" + name + "\" is too large for a riser (64 MB max).";
+
     std::unique_ptr<juce::AudioFormatReader> reader (
         formats.createReaderFor (std::make_unique<juce::MemoryInputStream> (fileData, false)));
 
-    if (reader == nullptr || reader->lengthInSamples <= 0 || reader->sampleRate <= 0.0)
+    const auto frames = reader != nullptr ? framesIn (*reader, (juce::int64) fileData.getSize()) : 0;
+    if (reader == nullptr || frames <= 0 || reader->numChannels == 0
+        || ! (reader->sampleRate >= minFileRate && reader->sampleRate <= maxFileRate))
         return "\"" + name + "\" is not an audio file the riser can use (try WAV, AIFF or FLAC).";
 
-    const double seconds = (double) reader->lengthInSamples / reader->sampleRate;
+    // At most maxSeconds at maxFileRate: comfortably an int.
+    const double seconds = (double) frames / reader->sampleRate;
     if (seconds > maxSeconds)
         return "\"" + name + "\" is longer than " + juce::String ((int) maxSeconds) + " seconds.";
 
-    auto audio = std::make_shared<juce::AudioBuffer<float>> ((int) juce::jmin (2u, reader->numChannels),
-                                                             (int) reader->lengthInSamples);
-    reader->read (audio.get(), 0, (int) reader->lengthInSamples, 0, true, audio->getNumChannels() > 1);
+    auto audio = std::make_shared<juce::AudioBuffer<float>> ((int) juce::jmin (2u, reader->numChannels), (int) frames);
+    reader->read (audio.get(), 0, (int) frames, 0, true, audio->getNumChannels() > 1);
 
     // Reject silence up front rather than leaving the riser mysteriously quiet.
     if (RiserSample::create (*audio, reader->sampleRate, reader->sampleRate, name) == nullptr)
@@ -164,6 +194,12 @@ juce::String RiserSource::loadFromData (const juce::MemoryBlock& fileData, const
 
 void RiserSource::clear()
 {
+    clearSample();
+    edited();
+}
+
+void RiserSource::clearSample()
+{
     {
         const juce::ScopedLock sl (lock);
         loaded = {};
@@ -180,6 +216,7 @@ void RiserSource::setTiming (const RiserTiming& timing)
         loaded.timing = timing;
     }
     renderInBackground();
+    edited();
 }
 
 void RiserSource::setSampleRate (double rate)
@@ -355,7 +392,7 @@ void RiserSource::restoreFrom (const juce::ValueTree& state)
     juce::MemoryBlock fileData;
     if (! sample.isValid() || ! fileData.fromBase64Encoding (sample["data"].toString()))
     {
-        clear();
+        clearSample();
         return;
     }
 
@@ -370,5 +407,5 @@ void RiserSource::restoreFrom (const juce::ValueTree& state)
     const bool hasTiming = sample.hasProperty ("bpm");
 
     if (loadFromData (fileData, sample["name"].toString(), hasTiming ? &timing : nullptr, false).isNotEmpty())
-        clear();
+        clearSample();
 }

@@ -14,6 +14,7 @@
 #include <cmath>
 #include <array>
 #include <cstdio>
+#include <cstring>
 #include <memory>
 #include <string>
 #include <tuple>
@@ -809,6 +810,82 @@ void testEmptyBlocks()
     juce::AudioBuffer<float> noChannels (0, 512);
     engine.process (noChannels);
     check (noChannels.getNumChannels() == 0, "a zero-channel block is left alone");
+
+    PreDropEngine unprepared;
+    unprepared.setAmount (1.0f);
+    auto untouched = makeSine (48000.0, 440.0, 256);
+    const auto before = untouched;
+    unprepared.process (untouched);
+    bool same = true;
+    for (int ch = 0; ch < 2; ++ch)
+        same = same && std::memcmp (untouched.getReadPointer (ch), before.getReadPointer (ch), 256 * sizeof (float)) == 0;
+    check (same, "an engine that was never prepared leaves the block alone");
+}
+
+// ---- Test 3d: a block bigger than prepare() promised is taken in pieces. -------
+void testOversizedBlocks()
+{
+    std::printf ("Oversized blocks:\n");
+
+    constexpr double sr = 48000.0;
+    constexpr int prepared = 512;
+    constexpr double bpm = 120.0;
+
+    const auto makeEngine = [&]
+    {
+        auto e = std::make_unique<PreDropEngine>();
+        e->setRiserDepth (0.0f);   // the noise riser draws random numbers: keep both runs alike
+        e->setAmount (0.8f);
+        e->prepare (sr, 2, prepared);
+        return e;
+    };
+
+    // The same audio, in one host block of `total` samples and in the pieces
+    // a host keeping to the prepared size would have sent.
+    for (const int total : { 2048, 1300 })
+    {
+        auto whole  = makeEngine();
+        auto pieces = makeEngine();
+        double ppq = 0.0;
+        float worst = 0.0f;
+        for (int b = 0; b < 8; ++b)
+        {
+            const auto in = makeSine (sr, 330.0, total);
+
+            auto big = in;
+            whole->setTransport ({ true, bpm, ppq, 0.0, 4.0 });
+            whole->process (big);
+
+            auto small = in;
+            for (int start = 0; start < total; start += prepared)
+            {
+                const int n = std::min (prepared, total - start);
+                juce::AudioBuffer<float> piece (small.getArrayOfWritePointers(), 2, start, n);
+                pieces->setTransport ({ true, bpm, ppq + start * bpm / (60.0 * sr), 0.0, 4.0 });
+                pieces->process (piece);
+            }
+            ppq += total * bpm / (60.0 * sr);
+
+            for (int ch = 0; ch < 2; ++ch)
+                for (int n = 0; n < total; ++n)
+                    worst = std::max (worst, std::abs (big.getSample (ch, n) - small.getSample (ch, n)));
+        }
+        check (worst < 1.0e-6f, "a " + std::to_string (total) + "-sample block sounds as its "
+                                    + std::to_string (prepared) + "-sample pieces would (off by "
+                                    + std::to_string (worst) + ")");
+    }
+
+    // An external effect never sees more than it was prepared for either.
+    struct LargestBlock : PreDropEngine::ExternalEffect
+    {
+        int largest = 0;
+        void process (float* const*, int, int numSamples) noexcept override { largest = std::max (largest, numSamples); }
+    } effect;
+    auto e = makeEngine();
+    e->setExternalEffects (&effect, nullptr);
+    auto big = makeSine (sr, 330.0, 4 * prepared + 7);
+    e->process (big);
+    check (effect.largest == prepared, "an external effect is handed pieces no bigger than the prepared block");
 }
 
 // ---- Test 4: the editor's visual model stays in lock-step with the DSP. --------
@@ -1585,6 +1662,7 @@ int main()
     testWetOnly();
     testExternalEffects();
     testEmptyBlocks();
+    testOversizedBlocks();
     testVisualModelMatchesEngine();
     testEffectSettingsValues();
     testEffectSettingsKeepTheLevel();

@@ -8,12 +8,19 @@ PreDropAudioProcessor::PreDropAudioProcessor()
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "PARAMETERS", createParameterLayout())
 {
+    // Hosts only save a project the user has changed: changes that aren't
+    // parameters have to be pointed out to them.
+    riser.onEdited         = [this] { markStateChanged(); };
+    effectPlugins.onEdited = [this] { markStateChanged(); };
+    apvts.state.addListener (this);   // the track and preset names
+
     startTimerHz (10);   // keeps the link current; frees swapped-out riser samples and plug-ins
 }
 
 PreDropAudioProcessor::~PreDropAudioProcessor()
 {
     stopTimer();
+    apvts.state.removeListener (this);
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout PreDropAudioProcessor::createParameterLayout()
@@ -144,6 +151,13 @@ bool PreDropAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) 
 
 void PreDropAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
+    process (buffer);
+}
+
+// All of the audio callback, so RealtimeSanitizer checks the role, link and
+// plug-in hand-over code as well as the engine.
+void PreDropAudioProcessor::process (juce::AudioBuffer<float>& buffer) PREDROP_RT_NONBLOCKING
+{
     juce::ScopedNoDenormals noDenormals;
 
     const int totalNumInputChannels  = getTotalNumInputChannels();
@@ -173,13 +187,8 @@ void PreDropAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
             return active ? main.depths[(size_t) e].load() * params.trackLevel (e) : 0.0f;
         };
 
-        // Like the riser, the downlifter's noise plays on the main; a track or
-        // return lets its reverb and delay ring on through the drop.
-        auto settings = active ? main.effectSettings() : params.effectSettings();
-        settings.set (EffectSettings::Id::dropLevel, 0.0f);
-
         engine.setAmount      (active ? main.amount.load() : 0.0f);
-        engine.setEffectSettings (settings);
+        engine.setEffectSettings (effectSettings());
         engine.setHpfDepth    (depth (LinkHub::Effect::hpf));
         engine.setReverbDepth (depth (LinkHub::Effect::reverb));
         engine.setDelayDepth  (depth (LinkHub::Effect::delay));
@@ -235,7 +244,7 @@ bool PreDropAudioProcessor::isMidiEffect() const         { return false; }
 // fading them out with it. A host asks again as these change.
 double PreDropAudioProcessor::getTailLengthSeconds() const
 {
-    const auto settings = params.effectSettings();
+    const auto settings = effectSettings();   // a linked track's are the main's
     const double tempo  = riser.getHostTempo() > 0.0 ? riser.getHostTempo() : EffectSettings::fallbackBpm;
     const double effectTails = settings.tailSeconds (tempo);
     if (! settings.isOn (EffectSettings::Id::dropOn))
@@ -292,6 +301,20 @@ EffectSettings effectSettingsOf (const juce::AudioProcessorValueTreeState& state
     return settings;
 }
 
+EffectSettings PreDropAudioProcessor::effectSettings() const noexcept
+{
+    if (link.getRole() == Role::main)
+        return params.effectSettings();
+
+    // A linked TRACK or RETURN sounds like the main. Like the riser, the
+    // downlifter's noise plays on the main; a track or return lets its reverb
+    // and delay ring on through the drop.
+    const auto& hub = link.getHub();
+    auto settings = hub.linkActive() ? hub.mainState().effectSettings() : params.effectSettings();
+    settings.set (EffectSettings::Id::dropLevel, 0.0f);
+    return settings;
+}
+
 PreDropEngine::Transport PreDropAudioProcessor::readTransport() const
 {
     PreDropEngine::Transport transport;
@@ -319,6 +342,18 @@ void PreDropAudioProcessor::timerCallback()
     effectPlugins.collect();
     link.update();
     riser.update();
+
+    if (stateChanged.exchange (false))
+        updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true));
+}
+
+// A name typed for the track or a preset (properties of the state itself; the
+// parameters live in its children). A restore replaces the whole tree, which
+// doesn't come through here.
+void PreDropAudioProcessor::valueTreePropertyChanged (juce::ValueTree& tree, const juce::Identifier&)
+{
+    if (tree == apvts.state)
+        markStateChanged();
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()

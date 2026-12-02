@@ -124,6 +124,7 @@ namespace Zanders
         settings = std::make_unique<juce::PropertiesFile> (options);
 
         mode = fromString (settings->getValue ("theme"));
+        systemDark = juce::Desktop::getInstance().isDarkModeActive();
         lastDark = isDark();
         juce::Desktop::getInstance().addDarkModeSettingListener (this);
     }
@@ -164,11 +165,12 @@ namespace Zanders
             case ThemeMode::dark:  return true;
             case ThemeMode::automatic: break;
         }
-        return juce::Desktop::getInstance().isDarkModeActive();
+        return systemDark;
     }
 
     void ThemeManager::darkModeSettingChanged()
     {
+        systemDark = juce::Desktop::getInstance().isDarkModeActive();
         if (mode == ThemeMode::automatic && isDark() != lastDark)
             notify();
     }

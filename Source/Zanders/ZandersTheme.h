@@ -184,6 +184,7 @@ namespace Zanders
 
         std::unique_ptr<juce::PropertiesFile> settings;
         ThemeMode mode = ThemeMode::automatic;
+        bool systemDark = false;   // the OS setting, read when it changes: theme() is called for every part drawn
         bool lastDark = false;
         juce::ListenerList<Listener> listeners;
 

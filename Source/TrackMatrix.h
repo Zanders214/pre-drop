@@ -32,6 +32,8 @@ public:
                     "Scroll for more tracks.");
     }
 
+    ~TrackMatrix() override { endGestures(); }
+
     void setUiScale (float s) noexcept { uiScale = juce::jmax (0.1f, s); }
 
     /** Repaints when anything shown has changed. Called from the editor's timer. */
@@ -133,6 +135,7 @@ public:
 
     void mouseDown (const juce::MouseEvent& e) override
     {
+        endGestures();   // in case a drag's mouse-up never came
         drag = {};
         if (! processor.getLink().isMain())
             return;
@@ -152,8 +155,9 @@ public:
         if (drag.row < 0 || e.getDistanceFromDragStart() < 3)
             return;
 
-        // 60 px of travel sweeps the full 0..100%.
-        drag.moved = true;
+        // 60 px of travel sweeps the full 0..100%, as one gesture for the host.
+        if (! std::exchange (drag.moved, true))
+            beginGestures (drag);
         const float level = juce::jlimit (0.0f, 1.0f, drag.startLevel - (float) e.getDistanceFromDragStartY() / (60.0f * uiScale));
         applyLevel (drag, level);
     }
@@ -163,6 +167,7 @@ public:
         // A click without a drag toggles: anything on goes off, off goes to 100%.
         if (drag.row >= 0 && ! drag.moved)
             applyLevel (drag, drag.startLevel > 0.0f ? 0.0f : 1.0f);
+        endGestures();
         drag = {};
     }
 
@@ -216,6 +221,29 @@ private:
                 if (cell (row, (LinkHub::Effect) col).expanded (3.0f * uiScale).contains (pos))
                     return { row, (LinkHub::Effect) col, 0.0f, false };
         return {};
+    }
+
+    // A drag's gesture on the tracks it moves (all of them for ALL). Tracks
+    // can leave mid-drag, so they're only ended if still in the list.
+    void beginGestures (const Grab& target)
+    {
+        const auto tracks = processor.getLink().getHub().getTracks();
+        if (target.row == 0)
+            gestured = tracks;
+        else if (target.row <= juce::jmin (visibleTrackRows(), (int) tracks.size()))
+            gestured = { rowTrack (tracks, target.row) };
+        gesturedEffect = target.effect;
+        for (auto* t : gestured)
+            t->beginLinkGesture (gesturedEffect);
+    }
+
+    void endGestures()
+    {
+        const auto tracks = processor.getLink().getHub().getTracks();
+        for (auto* t : gestured)
+            if (std::find (tracks.begin(), tracks.end(), t) != tracks.end())
+                t->endLinkGesture (gesturedEffect);
+        gestured.clear();
     }
 
     void applyLevel (const Grab& target, float level)
@@ -339,6 +367,8 @@ private:
     float        uiScale = 1.0f;
     int          scroll  = 0;
     Grab         drag;
+    Tracks          gestured;   // tracks with a drag's gesture open
+    LinkHub::Effect gesturedEffect = LinkHub::Effect::hpf;
     juce::String shown;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TrackMatrix)

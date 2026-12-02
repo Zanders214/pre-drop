@@ -97,6 +97,7 @@ bool PresetManager::apply (const juce::ValueTree& preset)
 
     processor.getRiser().restoreFrom (preset);
     processor.getEffectPlugins().restoreFrom (preset);
+    processor.markStateChanged();   // the riser and plug-ins aren't parameters
     return true;
 }
 

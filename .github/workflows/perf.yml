@@ -50,7 +50,7 @@ jobs:
           # cache the same _deps path, and reusing it under -G Ninja trips a
           # "generator does not match" error in the JUCE subbuild.
           path: build/_deps
-          key: juce-ninja-${{ runner.os }}-8.0.4
+          key: juce-ninja-${{ runner.os }}-8.0.4-stretch-1.4.0-nanobench-4.3.11   # the GIT_TAGs in CMakeLists.txt
 
       - name: Configure
         run: >

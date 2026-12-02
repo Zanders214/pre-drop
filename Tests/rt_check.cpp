@@ -113,7 +113,7 @@ int main()
         juce::MidiBuffer midi;                          // effect: stays empty
         trackBuffer.makeCopyOf (buffer, true);
         returnBuffer.makeCopyOf (buffer, true);
-        proc.processBlock (buffer, midi);               // exercises the annotated DSP
+        proc.processBlock (buffer, midi);               // the whole callback is annotated nonblocking
         track.processBlock (trackBuffer, midi);         // the linked-track path
         fxReturn.processBlock (returnBuffer, midi);     // the wet-only return path
     }

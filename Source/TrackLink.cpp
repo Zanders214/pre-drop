@@ -66,6 +66,11 @@ void TrackLink::update()
         if (track) hub->addTrack (this);
         else       hub->removeTrack (this);
         registered = track;
+
+        // Gone from the main's TRACKS panel mid-drag: it won't end the gesture.
+        if (! track)
+            for (int e = 0; e < LinkHub::numEffects; ++e)
+                endLinkGesture ((LinkHub::Effect) e);
     }
 
     if (const bool ret = role == Role::returnTrack; ret != registeredReturn)
@@ -131,7 +136,24 @@ float TrackLink::getLinkLevel (LinkHub::Effect effect) const
 void TrackLink::setLinkLevel (LinkHub::Effect effect, float level)
 {
     auto* p = apvts.getParameter (ParamID::trackLevel (effect));
-    p->beginChangeGesture();
+    const bool oneOff = ! inGesture[(size_t) effect].load();
+    if (oneOff)
+        p->beginChangeGesture();
     p->setValueNotifyingHost (juce::jlimit (0.0f, 1.0f, level));
-    p->endChangeGesture();
+    if (oneOff)
+        p->endChangeGesture();
+}
+
+void TrackLink::beginLinkGesture (LinkHub::Effect effect)
+{
+    if (inGesture[(size_t) effect].exchange (true))
+        return;
+    apvts.getParameter (ParamID::trackLevel (effect))->beginChangeGesture();
+}
+
+void TrackLink::endLinkGesture (LinkHub::Effect effect)
+{
+    if (! inGesture[(size_t) effect].exchange (false))
+        return;
+    apvts.getParameter (ParamID::trackLevel (effect))->endChangeGesture();
 }
