@@ -235,7 +235,12 @@ Built plugins land under `build/PreDrop_artefacts/`.
 
 On Windows, with [Inno Setup](https://jrsoftware.org/isinfo.php) 6.3 or later
 installed, `packaging/windows/build-installer.ps1` then builds the installer into
-`dist/`.
+`dist/`. On a Mac, `packaging/macos/build-installer.sh` and
+`packaging/macos/build-uninstaller.sh` build the installer and uninstaller there.
+
+The plug-ins run on macOS 10.13 or later: `CMakeLists.txt` sets
+`CMAKE_OSX_DEPLOYMENT_TARGET`, because left unset it follows the SDK (macOS 26 with
+Xcode 26) and the binaries refuse to load on anything older.
 
 ### AAX (Pro Tools)
 
@@ -362,6 +367,11 @@ packaging/windows/
   PreDrop.iss                   the Windows installer (Inno Setup): what goes where, each part optional
   build-installer.ps1           builds it from a Release build
   test-installer.ps1            installs it silently, checks every part, uninstalls (CI runners only)
+packaging/macos/
+  build-installer.sh            the macOS installer, every bundle non-relocatable (see its header)
+  uninstall.sh                  removes PreDrop: the uninstaller's script, or run with sudo
+  build-uninstaller.sh          wraps uninstall.sh in a double-clickable uninstaller .pkg
+  test-installer.sh             installs for real beside a decoy copy, uninstalls (CI runners only)
 ```
 
 ## UI
@@ -391,7 +401,11 @@ Every OS uses the same pinned pluginval release. The macOS and Windows jobs also
 upload the unsigned AAX as its own artifact (`PreDrop-AAX-macOS` /
 `PreDrop-AAX-Windows`). The Windows job also builds the installer and tries it out:
 a silent install with every part where hosts and Windows look for it, a clean
-uninstall, then the VST3 alone. It uploads it as `PreDrop-Windows-Installer`.
+uninstall, then the VST3 alone. It uploads it as `PreDrop-Windows-Installer`. The
+macOS job does the same for the macOS installer and uninstaller: installed for real,
+with a decoy copy of PreDrop elsewhere on the disk that it must leave alone, then
+uninstalled with no bundles or receipts left. It uploads both as
+`PreDrop-macOS-Installer`.
 A RealtimeSanitizer job builds `Tests/rt_check.cpp` with
 clang 20 and fails if the audio callback allocates, locks or makes a system call.
 
@@ -400,7 +414,7 @@ tests all three platforms and publishes a GitHub Release containing:
 
 - a Windows x64 installer and ZIP (VST3, AAX and standalone app),
 - a Linux x64 tarball (VST3 and standalone app), and
-- a universal macOS installer package (Apple Silicon and Intel).
+- a universal macOS installer package (Apple Silicon and Intel) and its uninstaller.
 
 The macOS installer puts the VST3 in `/Library/Audio/Plug-Ins/VST3`, the AU in
 `/Library/Audio/Plug-Ins/Components`, the AAX in
@@ -409,7 +423,10 @@ The macOS installer puts the VST3 in `/Library/Audio/Plug-Ins/VST3`, the AU in
 `C:\Program Files\Common Files\VST3`, the AAX in
 `C:\Program Files\Common Files\Avid\Audio\Plug-Ins`, and the standalone app in
 `C:\Program Files\ZandersAudio\ZandersPreDrop` with a Start menu entry. Each can be
-left out, and Settings → Apps uninstalls them. The ZIP has the same files for
+left out. Settings → Apps, or **Uninstall ZandersPreDrop** in the Start menu, removes
+them; on a Mac, `ZandersPreDrop-macOS-Uninstaller.pkg` removes every format, copies of
+the plug-ins in a user's own `~/Library/Audio/Plug-Ins` and the installer's receipt,
+keeping settings and presets. The ZIP has the same files for
 installing by hand. After installation, restart your DAW so it scans the newly
 installed plug-in. The Windows installer isn't code-signed yet, so SmartScreen may
 warn about it (More info → Run anyway). The AAX is only PACE-signed, and the

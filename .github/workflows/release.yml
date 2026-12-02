@@ -407,7 +407,7 @@ jobs:
           # set up), CI having built and tested it on every change.
           ./packaging/windows/build-installer.ps1 -OutputDir dist -BuildNumber $env:GITHUB_RUN_NUMBER
 
-      - name: Build macOS installer
+      - name: Build macOS installer and uninstaller
         if: runner.os == 'macOS'
         shell: bash
         env:
@@ -419,58 +419,30 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           set -euo pipefail
-          PKG_ROOT="$RUNNER_TEMP/ZandersPreDrop-pkgroot"
-          mkdir -p \
-            "$PKG_ROOT/Library/Audio/Plug-Ins/VST3" \
-            "$PKG_ROOT/Library/Audio/Plug-Ins/Components" \
-            "$PKG_ROOT/Library/Application Support/Avid/Audio/Plug-Ins" \
-            "$PKG_ROOT/Applications" \
-            dist
-
-          VST3="$(find build/PreDrop_artefacts -type d -name '*.vst3' -print -quit)"
-          AU="$(find build/PreDrop_artefacts -type d -name '*.component' -print -quit)"
-          APP="$(find build/PreDrop_artefacts -type d -name 'ZandersPreDrop.app' -print -quit)"
-          AAX="$(find build/PreDrop_artefacts/Release -type d -name '*.aaxplugin' -prune -print -quit)"
-          test -n "$VST3"
-          test -n "$AU"
-          test -n "$APP"
-          test -n "$AAX"
-
-          ditto "$VST3" "$PKG_ROOT/Library/Audio/Plug-Ins/VST3/$(basename "$VST3")"
-          ditto "$AU" "$PKG_ROOT/Library/Audio/Plug-Ins/Components/$(basename "$AU")"
-          ditto "$APP" "$PKG_ROOT/Applications/$(basename "$APP")"
-          ditto "$AAX" "$PKG_ROOT/Library/Application Support/Avid/Audio/Plug-Ins/$(basename "$AAX")"
-
-          VERSION="$(sed -nE 's/^project\(PreDrop VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)"
-          test -n "$VERSION"
-          PKG=dist/ZandersPreDrop-macOS-universal.pkg
-          SIGN=()
+          # Non-relocatable bundles, checked by the script; see its header.
+          export BUILD_NUMBER="$GITHUB_RUN_NUMBER"
           if [ "$PRODUCTSIGN" = true ]; then
-            SIGN=(--sign "$APPLE_INSTALLER_SIGN_ID" --keychain "$SIGNING_KEYCHAIN" --timestamp)
+            export SIGN_IDENTITY="$APPLE_INSTALLER_SIGN_ID" SIGN_KEYCHAIN="$SIGNING_KEYCHAIN"
           fi
-          pkgbuild \
-            --root "$PKG_ROOT" \
-            --identifier com.zandersaudio.predrop.installer \
-            --version "${VERSION}.${GITHUB_RUN_NUMBER}" \
-            --install-location / \
-            --ownership recommended \
-            ${SIGN[@]+"${SIGN[@]}"} \
-            "$PKG"
+          OUTPUT=dist/ZandersPreDrop-macOS-universal.pkg packaging/macos/build-installer.sh
+          OUTPUT=dist/ZandersPreDrop-macOS-Uninstaller.pkg packaging/macos/build-uninstaller.sh
 
           if [ "$NOTARIZE" = true ]; then
             notary=(--apple-id "$APPLE_NOTARY_APPLE_ID" --password "$APPLE_NOTARY_PASSWORD" --team-id "$APPLE_TEAM_ID")
-            RESULT="$(xcrun notarytool submit "$PKG" "${notary[@]}" --wait --timeout 1h --output-format json)" || true
-            echo "$RESULT"
-            if [ "$(jq -r '.status // empty' <<< "$RESULT")" != "Accepted" ]; then
-              ID="$(jq -r '.id // empty' <<< "$RESULT")"
-              if [ -n "$ID" ]; then
-                xcrun notarytool log "$ID" "${notary[@]}" || true
+            for PKG in dist/ZandersPreDrop-macOS-universal.pkg dist/ZandersPreDrop-macOS-Uninstaller.pkg; do
+              RESULT="$(xcrun notarytool submit "$PKG" "${notary[@]}" --wait --timeout 1h --output-format json)" || true
+              echo "$RESULT"
+              if [ "$(jq -r '.status // empty' <<< "$RESULT")" != "Accepted" ]; then
+                ID="$(jq -r '.id // empty' <<< "$RESULT")"
+                if [ -n "$ID" ]; then
+                  xcrun notarytool log "$ID" "${notary[@]}" || true
+                fi
+                echo "::error::Apple didn't notarize $PKG."
+                exit 1
               fi
-              echo "::error::Apple didn't notarize the installer."
-              exit 1
-            fi
-            xcrun stapler staple "$PKG"
-            xcrun stapler validate "$PKG"
+              xcrun stapler staple "$PKG"
+              xcrun stapler validate "$PKG"
+            done
           fi
 
       - name: Remove signing keychain
@@ -532,8 +504,8 @@ jobs:
           {
             printf 'Automated release from dev → main PR [#%s](%s): %s\n\n' "$PR_NUMBER" "$PR_URL" "$PR_TITLE"
             printf '### Downloads\n\n'
-            printf -- '- **macOS:** Run `ZandersPreDrop-macOS-universal.pkg`. It installs the VST3, AU and AAX plug-ins system-wide, plus the standalone app in `/Applications`.\n'
-            printf -- '- **Windows:** Run `ZandersPreDrop-Windows-x64-Setup.exe`. It installs the VST3 and AAX plug-ins in `C:\\Program Files\\Common Files` and the standalone app in `C:\\Program Files\\ZandersAudio`, each one optional, and Settings → Apps uninstalls them. `ZandersPreDrop-Windows-x64.zip` has the same files for installing by hand. The installer is not code-signed yet, so Windows SmartScreen may warn: choose **More info**, then **Run anyway**.\n'
+            printf -- '- **macOS:** Run `ZandersPreDrop-macOS-universal.pkg`. It installs the VST3, AU and AAX plug-ins system-wide, plus the standalone app in `/Applications`. To remove them, run `ZandersPreDrop-macOS-Uninstaller.pkg`.\n'
+            printf -- '- **Windows:** Run `ZandersPreDrop-Windows-x64-Setup.exe`. It installs the VST3 and AAX plug-ins in `C:\\Program Files\\Common Files` and the standalone app in `C:\\Program Files\\ZandersAudio`, each one optional. To remove them, use Settings → Apps, or **Uninstall ZandersPreDrop** in the Start menu. `ZandersPreDrop-Windows-x64.zip` has the same files for installing by hand. The installer is not code-signed yet, so Windows SmartScreen may warn: choose **More info**, then **Run anyway**.\n'
             printf -- '- **Linux:** `ZandersPreDrop-Linux-x64.tar.gz`\n'
             if [ "$AAX_SIGNED" = "true" ]; then
               printf '\nThe AAX plug-ins are PACE-signed and load in Pro Tools.\n'

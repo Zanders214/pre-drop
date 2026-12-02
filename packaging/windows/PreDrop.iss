@@ -9,7 +9,8 @@
 ;
 ; The plug-ins go where hosts look for them (the VST3 and Avid folders under
 ; Common Files), the app under Program Files. Each part can be left out, and
-; the uninstaller in Settings > Apps removes whichever were installed.
+; the uninstaller (Settings > Apps, or Uninstall ZandersPreDrop in the Start
+; menu) removes whichever were installed.
 
 #ifndef AppVersion
   #error AppVersion is not defined: build with build-installer.ps1
@@ -57,7 +58,14 @@ Source: "{#AaxDir}\*"; DestDir: "{commoncf64}\Avid\Audio\Plug-Ins\{#AppName}.aax
 Source: "{#StandaloneExe}"; DestDir: "{app}"; Components: standalone; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppName}.exe"; Components: standalone
+; A Start menu folder with the app and the uninstaller, so PreDrop can be
+; removed from there as well as from Settings > Apps.
+Name: "{group}\{#AppName}"; Filename: "{app}\{#AppName}.exe"; Components: standalone
+Name: "{group}\Uninstall {#AppName}"; Filename: "{uninstallexe}"
+
+[InstallDelete]
+; Earlier installers put the app's shortcut straight in the Start menu.
+Type: files; Name: "{autoprograms}\{#AppName}.lnk"
 
 [Messages]
 FinishedLabel=Setup has installed [name] on your computer. Restart your DAW, or rescan its plug-ins, to find the new plug-ins.
