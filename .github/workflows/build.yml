@@ -161,6 +161,26 @@ jobs:
           path: installer/*.exe
           if-no-files-found: error
 
+      # The release's macOS installer and uninstaller, the same way: installed
+      # for real (and not relocated onto a decoy copy of PreDrop), then
+      # uninstalled with no bundles or receipts left.
+      - name: Build and test installer (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUTPUT=installer/ZandersPreDrop-macOS-universal.pkg packaging/macos/build-installer.sh
+          OUTPUT=installer/ZandersPreDrop-macOS-Uninstaller.pkg packaging/macos/build-uninstaller.sh
+          packaging/macos/test-installer.sh installer/ZandersPreDrop-macOS-universal.pkg installer/ZandersPreDrop-macOS-Uninstaller.pkg
+
+      - name: Upload installer (macOS)
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v4
+        with:
+          name: PreDrop-macOS-Installer
+          path: installer/*.pkg
+          if-no-files-found: error
+
       - name: Upload AAX
         if: runner.os != 'Linux'
         uses: actions/upload-artifact@v4

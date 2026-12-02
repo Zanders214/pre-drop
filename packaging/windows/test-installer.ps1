@@ -18,6 +18,8 @@ $log = Join-Path ([IO.Path]::GetTempPath()) 'predrop-setup.log'
 $appDir = Join-Path $env:ProgramFiles 'ZandersAudio\ZandersPreDrop'
 $vst3   = Join-Path $env:CommonProgramFiles 'VST3\ZandersPreDrop.vst3'
 $aax    = Join-Path $env:CommonProgramFiles 'Avid\Audio\Plug-Ins\ZandersPreDrop.aaxplugin'
+$startMenu    = Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'ZandersPreDrop'
+$uninstallLink = Join-Path $startMenu 'Uninstall ZandersPreDrop.lnk'
 $uninstallKey = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{2EAD6F88-34D7-4011-ACD4-5917CFC8028F}_is1'
 
 # Each part a choice of components installs, and a file that shows it's there.
@@ -25,7 +27,7 @@ $parts = @(
     @{ Component = 'vst3';       Path = Join-Path $vst3 'Contents\x86_64-win\ZandersPreDrop.vst3' }
     @{ Component = 'aax';        Path = Join-Path $aax 'Contents\x64\ZandersPreDrop.aaxplugin' }
     @{ Component = 'standalone'; Path = Join-Path $appDir 'ZandersPreDrop.exe' }
-    @{ Component = 'standalone'; Path = Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'ZandersPreDrop.lnk' }
+    @{ Component = 'standalone'; Path = Join-Path $startMenu 'ZandersPreDrop.lnk' }
 )
 
 function Install-PreDrop ([string] $Components) {
@@ -59,16 +61,17 @@ function Assert-Installed ([string[]] $Components) {
             throw "$($part.Path) is $(if ($present) { 'there' } else { 'missing' }) with components: $($Components -join ', ')"
         }
     }
+    if ($Components -and -not (Test-Path $uninstallLink)) { throw "No Start menu uninstaller at $uninstallLink" }
     Write-Host "  installed as chosen: $(if ($Components) { $Components -join ', ' } else { 'nothing' })"
 }
 
 function Assert-Gone {
     Assert-Installed @()
-    foreach ($folder in @($vst3, $aax, $appDir)) {
+    foreach ($folder in @($vst3, $aax, $appDir, $startMenu)) {
         if (Test-Path $folder) { throw "$folder is left behind after uninstalling" }
     }
     if (Test-Path $uninstallKey) { throw 'Its Settings > Apps entry is left behind after uninstalling' }
-    Write-Host '  uninstalled: no files, folders or Apps entry left'
+    Write-Host '  uninstalled: no files, folders, Start menu entries or Apps entry left'
 }
 
 if ((Test-Path $uninstallKey) -or (Test-Path $appDir)) { throw 'PreDrop is already installed on this computer' }
