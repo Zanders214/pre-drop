@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796229649547,
+  "lastUpdate": 1796230285363,
   "repoUrl": "https://github.com/ZandersAudio/pre-drop",
   "entries": {
     "ZandersPreDrop DSP": [
@@ -1359,6 +1359,36 @@ window.BENCHMARK_DATA = {
           {
             "name": "DSP load @48k/512",
             "value": 0.284,
+            "unit": "%"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "ZandersAudio",
+            "username": "ZandersAudio"
+          },
+          "committer": {
+            "name": "ZandersAudio",
+            "username": "ZandersAudio"
+          },
+          "id": "ac7d3d78866bc1f8315d2897f30ac0cd96a5b001",
+          "message": "dev to main",
+          "timestamp": "2026-12-02T00:21:39Z",
+          "url": "https://github.com/ZandersAudio/pre-drop/pull/43/commits/ac7d3d78866bc1f8315d2897f30ac0cd96a5b001"
+        },
+        "date": 1796230285024,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "processBlock",
+            "value": 40386.852,
+            "unit": "ns/block"
+          },
+          {
+            "name": "DSP load @48k/512",
+            "value": 0.379,
             "unit": "%"
           }
         ]
