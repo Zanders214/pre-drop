@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796210547176,
+  "lastUpdate": 1796213995327,
   "repoUrl": "https://github.com/ZandersAudio/pre-drop",
   "entries": {
     "ZandersPreDrop DSP": [
@@ -1223,6 +1223,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "DSP load @48k/512",
             "value": 0.331,
+            "unit": "%"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "152227414+Zanders214@users.noreply.github.com",
+            "name": "Dennis Zanders",
+            "username": "Zanders214"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5d3bb7c5b8f1dc5f73669d357f1c6dd03fbbfcfe",
+          "message": "Merge pull request #40 from ZandersAudio/claude/windows-installer\n\nAdd a Windows installer to the release",
+          "timestamp": "2026-12-02T13:17:08+01:00",
+          "tree_id": "15ac3a13c4008ce69f506e8b1b5e1dd35ee8bcf2",
+          "url": "https://github.com/ZandersAudio/pre-drop/commit/5d3bb7c5b8f1dc5f73669d357f1c6dd03fbbfcfe"
+        },
+        "date": 1796213995008,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "processBlock",
+            "value": 31694.376,
+            "unit": "ns/block"
+          },
+          {
+            "name": "DSP load @48k/512",
+            "value": 0.297,
             "unit": "%"
           }
         ]
