@@ -26,9 +26,11 @@ if ($cmake -notmatch 'project\(PreDrop VERSION ([0-9.]+)') { throw 'No version i
 $Version = $Matches[1]
 if ($BuildNumber -gt 0) { $Version = "$Version.$BuildNumber" }
 
-# What the build made. Each bundle holds a file of its own name, so only
-# folders are looked for.
-$artefacts = Join-Path (Resolve-Path $BuildDir) 'PreDrop_artefacts'
+# What the Release build made. Only its folder is looked in: the Visual
+# Studio generator gives every configuration (Debug first) an AAX bundle
+# holding only its desktop.ini. Each bundle holds a file of its own name, so
+# only folders are looked for, and each must have that file.
+$artefacts = Join-Path (Resolve-Path $BuildDir) 'PreDrop_artefacts\Release'
 $vst3 = Get-ChildItem $artefacts -Recurse -Directory -Filter 'ZandersPreDrop.vst3' | Select-Object -First 1
 $aax  = Get-ChildItem $artefacts -Recurse -Directory -Filter 'ZandersPreDrop.aaxplugin' | Select-Object -First 1
 $exe  = Get-ChildItem $artefacts -Recurse -File -Filter 'ZandersPreDrop.exe' |
@@ -36,6 +38,11 @@ $exe  = Get-ChildItem $artefacts -Recurse -File -Filter 'ZandersPreDrop.exe' |
 if (-not $vst3) { throw "No ZandersPreDrop.vst3 under $artefacts" }
 if (-not $aax)  { throw "No ZandersPreDrop.aaxplugin under $artefacts" }
 if (-not $exe)  { throw "No standalone ZandersPreDrop.exe under $artefacts" }
+foreach ($binary in @(
+        (Join-Path $vst3.FullName 'Contents\x86_64-win\ZandersPreDrop.vst3'),
+        (Join-Path $aax.FullName 'Contents\x64\ZandersPreDrop.aaxplugin'))) {
+    if (-not (Test-Path $binary -PathType Leaf)) { throw "The bundle has no binary: $binary" }
+}
 
 function Find-Iscc {
     $onPath = Get-Command 'iscc.exe' -ErrorAction SilentlyContinue
