@@ -3,6 +3,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <array>
 #include <atomic>
+#include <functional>
 #include <memory>
 
 #include "HostedEffect.h"
@@ -29,7 +30,15 @@ public:
     // --- Choosing (message thread) ------------------------------------------
     /** Loads a VST3 into a slot. Returns why it couldn't, or empty on success. */
     juce::String load (Slot slot, const juce::File& plugin);
+    /** Puts a plug-in already opened into a slot, as load() does one it opens
+        (nullptr: the built-in effect). How the tests host a stand-in. */
+    void adopt (Slot slot, std::unique_ptr<juce::AudioPluginInstance> instance);
     void useBuiltIn (Slot slot);
+
+    /** Called after the user changes a slot (load(), useBuiltIn()) or edits a
+        loaded plug-in, not after a restore: the processor tells the host the
+        project has changed. A plug-in's own edits can come from any thread. */
+    std::function<void()> onEdited;
 
     /** The slot's plug-in name, or empty for the built-in effect. */
     juce::String getName (Slot slot) const;
@@ -76,6 +85,58 @@ private:
     void restoreAll (const juce::ValueTree& saved);
     void restore (Slot slot, const juce::ValueTree& saved);
     juce::String install (Slot slot, const juce::PluginDescription& description, const juce::MemoryBlock* pluginState);
+    void put (Slot slot, std::unique_ptr<juce::AudioPluginInstance> instance,
+              const juce::PluginDescription& description, const juce::MemoryBlock* pluginState);
+    void installBuiltIn (Slot slot);   // useBuiltIn(), without onEdited
+    void edited() const { if (onEdited != nullptr) onEdited(); }
+
+    // Hears a loaded plug-in's own changes: its parameters, or settings it
+    // reports as changed. Outlives the plug-ins (declared before the slots).
+    //
+    // A plug-in also moves parameters itself as it plays: meters, gain
+    // reduction, read-only status (a VST3's output parameters reach these
+    // listeners from its process call). None is an edit, and neither can be
+    // automated, so only an automatable, non-meter parameter's change counts.
+    // One the user sets that isn't automatable (a mode switch, say) still
+    // comes in a gesture, so a gesture's end counts too.
+    struct EditWatcher : juce::AudioProcessorListener
+    {
+        explicit EditWatcher (const EffectPlugins& o) : owner (o) {}
+
+        void audioProcessorParameterChanged (juce::AudioProcessor* plugin, int index, float) override
+        {
+            if (const auto* parameter = parameterAt (plugin, index);
+                parameter != nullptr && parameter->isAutomatable() && ! isMeter (*parameter))
+                owner.edited();
+        }
+        void audioProcessorParameterChangeGestureEnd (juce::AudioProcessor* plugin, int index) override
+        {
+            if (const auto* parameter = parameterAt (plugin, index); parameter != nullptr && ! isMeter (*parameter))
+                owner.edited();
+        }
+        void audioProcessorChanged (juce::AudioProcessor*, const ChangeDetails& details) override
+        {
+            if (details.nonParameterStateChanged)
+                owner.edited();
+        }
+
+        static const juce::AudioProcessorParameter* parameterAt (const juce::AudioProcessor* plugin, int index) noexcept
+        {
+            return plugin != nullptr ? plugin->getParameters()[index] : nullptr;
+        }
+        static bool isMeter (const juce::AudioProcessorParameter& parameter) noexcept
+        {
+            using Category = juce::AudioProcessorParameter::Category;
+            const auto category = parameter.getCategory();
+            for (const auto meter : { Category::inputMeter, Category::outputMeter, Category::analysisMeter, Category::otherMeter,
+                                      Category::compressorLimiterGainReductionMeter, Category::expanderGateGainReductionMeter })
+                if (category == meter)
+                    return true;
+            return false;
+        }
+
+        const EffectPlugins& owner;
+    };
 
     // `latest` is the plug-in most recently sent, which stays alive until a
     // newer one replaces it, so the message thread can use it (for its window
@@ -92,6 +153,7 @@ private:
 
     juce::AudioPluginFormatManager formats;
     juce::CriticalSection          lock;
+    EditWatcher                    watcher { *this };
     std::array<SlotState, 2>       slots;
     std::atomic<double>            sampleRate { 0.0 };   // 0 until prepare()
     int                            blockSize = 512;

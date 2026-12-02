@@ -10,6 +10,7 @@
 #include "PresetManager.h"
 #include "RawParameters.h"
 #include "RiserSource.h"
+#include "RtSafety.h"
 #include "TrackLink.h"
 
 /**
@@ -25,7 +26,8 @@
       - the presets, saved as files (PresetManager).
 */
 class PreDropAudioProcessor : public juce::AudioProcessor,
-                              private juce::Timer
+                              private juce::Timer,
+                              private juce::ValueTree::Listener
 {
 public:
     PreDropAudioProcessor();
@@ -73,10 +75,19 @@ public:
     /** Where the riser sample is in its loop (0..1), or -1 while it isn't playing. */
     float getRiserPlayhead() const noexcept { return engine.getRiserPlayhead(); }
 
+    /** Something saved with the project changed outside the parameters (the
+        riser sample or its timing, a hosted plug-in, the track or preset
+        name). The host is told on the next timer tick, so it knows the project
+        has unsaved changes. Any thread; never for a restore. */
+    void markStateChanged() noexcept { stateChanged.store (true); }
+
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
+    void process (juce::AudioBuffer<float>& buffer) PREDROP_RT_NONBLOCKING;   // processBlock()'s work
     void timerCallback() override;
+    void valueTreePropertyChanged (juce::ValueTree& tree, const juce::Identifier& property) override;
     PreDropEngine::Transport readTransport() const;
+    EffectSettings effectSettings() const noexcept;   // what the effects sound like, for this role
 
     juce::AudioProcessorValueTreeState apvts;
     RawParameters params { apvts };   // the audio thread reads the parameters through this
@@ -85,6 +96,7 @@ private:
     EffectPlugins effectPlugins;
     PresetManager presets { *this };
     std::atomic<double> hostBarLength { 4.0 };   // quarter notes per bar, for the downlifter's tail
+    std::atomic<bool>   stateChanged { false };  // see markStateChanged()
     TrackLink     link { apvts };   // last: leaves the link before the rest goes
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PreDropAudioProcessor)

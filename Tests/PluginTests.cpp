@@ -16,10 +16,13 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include "PreDropLookAndFeel.h"
+#include "SavedData.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdio>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <string>
@@ -551,6 +554,116 @@ void testRiserSampleLoading()
 
     for (const auto& f : { silent, tooLong, text })
         f.deleteFile();
+
+    // A damaged or crafted WAV header can't make the riser take more than the
+    // file holds. A file claiming 4 GB of audio at 100 MHz (10 s by its own
+    // account) is refused; one claiming 50 s at 48 kHz loads what is there.
+    const auto crafted = [] (juce::uint32 rate, juce::uint32 claimedBytes, int frames)
+    {
+        juce::MemoryOutputStream out;
+        constexpr int channels = 2;
+        out.write ("RIFF", 4);
+        out.writeInt ((int) (claimedBytes > 0xffffffffu - 36u ? 0xffffffffu : claimedBytes + 36u));
+        out.write ("WAVEfmt ", 8);
+        out.writeInt (16);
+        out.writeShort (1);   // PCM
+        out.writeShort ((short) channels);
+        out.writeInt ((int) rate);
+        out.writeInt ((int) (rate * channels * 2u));
+        out.writeShort ((short) (channels * 2));
+        out.writeShort (16);
+        out.write ("data", 4);
+        out.writeInt ((int) claimedBytes);
+        juce::Random random { 7 };
+        for (int n = 0; n < frames * channels; ++n)
+            out.writeShort ((short) random.nextInt ({ -8000, 8000 }));
+        return out.getMemoryBlock();
+    };
+    const auto writeBytes = [] (const juce::String& name, const juce::MemoryBlock& bytes)
+    {
+        const auto file = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile (name);
+        file.replaceWithData (bytes.getData(), bytes.getSize());
+        return file;
+    };
+
+    const auto fastBytes = crafted (100000000u, 0xfffffff0u, 1000);
+    const auto fast = writeBytes ("predrop-test-100mhz.wav", fastBytes);
+    check (p.getRiser().load (fast).isNotEmpty() && p.getRiser().getName().isEmpty(),
+           "a WAV claiming 4 GB at 100 MHz is refused");
+
+    const auto shortBytes = crafted (48000u, 50u * 48000u * 4u, 12000);
+    const auto truncated = writeBytes ("predrop-test-truncated.wav", shortBytes);
+    check (p.getRiser().load (truncated).isEmpty() && approx ((float) p.getRiser().getLengthSeconds(), 0.25f, 1.0e-3f),
+           "a WAV claiming 50 s that holds 0.25 s loads as 0.25 s ("
+               + std::to_string (p.getRiser().getLengthSeconds()) + " s)");
+
+    // The same through a shared preset or saved set, which carry the file.
+    const auto restoreSample = [&p] (const juce::String& data)
+    {
+        juce::ValueTree preset ("PRESET");
+        juce::ValueTree sample (RiserSource::stateTag);
+        sample.setProperty ("name", "crafted.wav", nullptr);
+        sample.setProperty ("data", data, nullptr);
+        preset.appendChild (sample, nullptr);
+        p.getRiser().restoreFrom (preset);
+    };
+    p.getRiser().clear();
+    restoreSample (fastBytes.toBase64Encoding());
+    check (p.getRiser().getName().isEmpty(), "and so is one inside a preset");
+
+    // The saved text declares the file's size ahead of its data, and that much
+    // is set aside before any of it is read. Text declaring more than it
+    // carries is refused unread, and the riser goes back to noise.
+    restoreSample (shortBytes.toBase64Encoding());
+    check (p.getRiser().getName() == "crafted.wav", "a preset's own file loads from its saved text");
+    for (const auto& [data, what] : { std::pair<juce::String, const char*> { "999999999.AAAA", "declares 1 GB but carries 3 bytes" },
+                                      { "-8.AAAA", "declares a negative size" },
+                                      { "99999999999999999999.AAAA", "declares more than 64 bits can count" },
+                                      { "AAAA", "declares no size" } })
+    {
+        restoreSample (shortBytes.toBase64Encoding());
+        restoreSample (data);
+        check (p.getRiser().getName().isEmpty(), std::string ("a preset whose file ") + what + " is refused");
+    }
+
+    for (const auto& f : { fast, truncated })
+        f.deleteFile();
+}
+
+void testSavedData()
+{
+    std::printf ("Saved data:\n");
+
+    // Every length round-trips, whatever padding its last characters need.
+    bool roundTrips = true;
+    for (int size : { 0, 1, 2, 3, 4, 5, 100 })
+    {
+        juce::MemoryBlock original ((size_t) size);
+        for (int i = 0; i < size; ++i)
+            original[i] = (char) (i * 37 + 11);
+        juce::MemoryBlock decoded;
+        roundTrips = roundTrips && SavedData::decode (original.toBase64Encoding(), decoded) && decoded == original;
+    }
+    check (roundTrips, "saved data of every length decodes to what was saved");
+
+    // A refusal leaves the block as it was: JUCE's decoder never ran, so it
+    // never set aside the size the text claimed.
+    const juce::MemoryBlock before ("untouched", 9);
+    const auto refuses = [&before] (const juce::String& text, juce::int64 limit)
+    {
+        auto out = before;
+        return ! SavedData::decode (text, out, limit) && out == before;
+    };
+    juce::MemoryBlock hundred (100, true);
+    const auto big = std::numeric_limits<juce::int64>::max();
+    check (refuses ("999999999.AAAA", big), "text declaring 1 GB but carrying 3 bytes is refused untouched");
+    check (refuses ("4294967297.AAAA", big), "and text declaring more than 4 GB");
+    check (refuses ("99999999999999999999.AAAA", big), "and a size too long to count");
+    check (refuses ("-1.AAAA", big) && refuses ("1e9.AAAA", big) && refuses (".AAAA", big) && refuses ("AAAA", big) && refuses ({}, big),
+           "and a negative, malformed or missing size");
+    check (refuses (hundred.toBase64Encoding(), 99), "honest data over the caller's limit is refused");
+    juce::MemoryBlock atLimit;
+    check (SavedData::decode (hundred.toBase64Encoding(), atLimit, 100) && atLimit == hundred, "and data at the limit decodes");
 }
 
 void testRiserSampleEditor()
@@ -955,6 +1068,9 @@ void testRiserView()
     chip.mouseWheelMove (mouseAt (chip, { 20.0f, 7.0f }, false), wheel);
     chip.entryLabel().setText ("99.5", juce::sendNotificationSync);
     check (same (p.getRiser().getTiming().bpm, 99.5), "a typed value is taken as it is");
+    chip.entryLabel().setText ("fast", juce::sendNotificationSync);
+    check (same (p.getRiser().getTiming().bpm, 99.5) && chip.entryLabel().getText() == "99.5",
+           "typing something that isn't a number leaves the value as it was");
 
     // The waveform: the loop is whole bars; the playhead shows where it is.
     view->setMeter (4, 4);
@@ -1123,6 +1239,19 @@ void testLinkedProcessing()
     settledChange (guitar, 512, 400);                        // past the downlifter (2 bars at 120 BPM) and the ramps
     check (settledChange (guitar, 512, 20) == 0.0f, "Amount at 0 on the main returns the tracks to dry");
 
+    // A TRACK's effects ring on for as long as the main's settings make them.
+    setParam (master, "delayNote", 12.0f);
+    setParam (master, "delayFeedback", 0.9f);
+    setParam (guitar, "delayFeedback", 0.0f);
+    settledChange (master, 512, 1);   // the main publishes its settings as it plays
+    check (approx ((float) guitar.getTailLengthSeconds(), (float) master.getTailLengthSeconds(), 1.0e-3f)
+             && guitar.getTailLengthSeconds() > 100.0,
+           "a TRACK reports the main's tail (a 1/1 delay at 90% FEEDBACK), not its own settings' ("
+               + std::to_string (guitar.getTailLengthSeconds()) + " s, the main " + std::to_string (master.getTailLengthSeconds()) + " s)");
+    setParam (master, "delayNote", 6.0f);
+    setParam (master, "delayFeedback", 0.6f);
+    setParam (guitar, "delayFeedback", 0.6f);
+
     // Roles survive a save / reload, and so do a track's name and switches.
     juce::MemoryBlock state;
     drums.getStateInformation (state);
@@ -1139,6 +1268,14 @@ void testLinkedProcessing()
     master.getLink().setRole (Role::track);
     check (pumpUntil ([&] { return second.getLink().isMain(); }), "when the main steps down, another MAIN takes the link");
 }
+
+// Counts a parameter's changes and the host gestures around them.
+struct GestureCounter : juce::AudioProcessorParameter::Listener
+{
+    int begins = 0, ends = 0, changes = 0;
+    void parameterValueChanged (int, float) override { ++changes; }
+    void parameterGestureChanged (int, bool starting) override { ++(starting ? begins : ends); }
+};
 
 void testLinkingEditors()
 {
@@ -1179,11 +1316,20 @@ void testLinkingEditors()
     click (*matrix, matrix->cell (1, Effect::reverb).getCentre());
     check (guitar.getLink().getLinkLevel (Effect::reverb) == 1.0f, "clicking it again brings it back to 100%");
 
-    // Dragging a cell down by 30 px (half the 60 px travel) sets it to 50%.
+    // Dragging a cell down by 30 px (half the 60 px travel) sets it to 50%,
+    // as one gesture for the host however many moves it takes.
+    GestureCounter guitarDelay;
+    auto* guitarDelayParam = guitar.getState().getParameter ("trackDelay");
+    guitarDelayParam->addListener (&guitarDelay);
     const auto delayCell = matrix->cell (1, Effect::delay).getCentre();
     matrix->mouseDown (mouseAt (*matrix, delayCell, false));
-    matrix->mouseDrag (mouseAt (*matrix, delayCell.translated (0.0f, 30.0f), true, delayCell));
+    for (float y : { 10.0f, 20.0f, 30.0f })
+        matrix->mouseDrag (mouseAt (*matrix, delayCell.translated (0.0f, y), true, delayCell));
+    check (guitarDelay.begins == 1 && guitarDelay.ends == 0 && guitarDelay.changes >= 3,
+           "a drag opens one gesture for all its moves");
     matrix->mouseUp (mouseAt (*matrix, delayCell.translated (0.0f, 30.0f), true, delayCell));
+    check (guitarDelay.begins == 1 && guitarDelay.ends == 1, "and closes it when the mouse goes up");
+    guitarDelayParam->removeListener (&guitarDelay);
     check (approx (guitar.getLink().getLinkLevel (Effect::delay), 0.5f, 0.02f) && keys.getLink().getLinkLevel (Effect::delay) == 1.0f,
            "dragging a track's DLY level sets it (to "
              + std::to_string (guitar.getLink().getLinkLevel (Effect::delay)).substr (0, 4) + ")");
@@ -1350,6 +1496,202 @@ float deviationFrom (PreDropAudioProcessor& p, float factor, int blocks)
     return worst;
 }
 
+// Counts the host being told that something saved with the project changed.
+// A stand-in for what PreDrop's own VST3 can't show as a hosted plug-in: it
+// notes the position the playhead gives each block, and has a knob, a mode
+// switch hosts can't automate, and two readouts it moves itself as it plays
+// (a level, like a VST3's output parameter, and a gain-reduction meter).
+struct StandInPlugin final : juce::AudioPluginInstance
+{
+    struct Parameter final : juce::AudioPluginInstance::HostedParameter
+    {
+        Parameter (const char* parameterId, bool automatable, Category kind)
+            : id (parameterId), canAutomate (automatable), category (kind) {}
+
+        float getValue() const override                                  { return value; }
+        void setValue (float newValue) override                          { value = newValue; }
+        float getDefaultValue() const override                           { return 0.0f; }
+        juce::String getName (int maximumLength) const override         { return id.substring (0, maximumLength); }
+        juce::String getLabel() const override                           { return {}; }
+        float getValueForText (const juce::String& text) const override { return text.getFloatValue(); }
+        bool isAutomatable() const override                              { return canAutomate; }
+        Category getCategory() const override                            { return category; }
+        juce::String getParameterID() const override                     { return id; }
+
+        const juce::String id;
+        const bool         canAutomate;
+        const Category     category;
+        std::atomic<float> value { 0.0f };
+    };
+
+    StandInPlugin()
+        : AudioPluginInstance (BusesProperties().withInput  ("In",  juce::AudioChannelSet::stereo())
+                                                .withOutput ("Out", juce::AudioChannelSet::stereo()))
+    {
+        using C = juce::AudioProcessorParameter::Category;
+        addHostedParameter (std::make_unique<Parameter> ("knob", true, C::genericParameter));
+        addHostedParameter (std::make_unique<Parameter> ("mode", false, C::genericParameter));
+        addHostedParameter (std::make_unique<Parameter> ("level", false, C::genericParameter));
+        addHostedParameter (std::make_unique<Parameter> ("reduction", true, C::compressorLimiterGainReductionMeter));
+        positions.reserve (64);
+    }
+
+    juce::AudioProcessorParameter& knob() const      { return *getParameters()[0]; }
+    juce::AudioProcessorParameter& mode() const      { return *getParameters()[1]; }
+
+    void processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) override
+    {
+        if (auto* head = getPlayHead())
+            if (const auto position = head->getPosition())
+                positions.push_back (*position);
+
+        ++blocks;
+        const float reading = (blocks % 2 == 0) ? 0.25f : 0.75f;
+        getParameters()[2]->setValueNotifyingHost (reading);
+        getParameters()[3]->setValueNotifyingHost (1.0f - reading);
+        buffer.clear();
+    }
+
+    void fillInPluginDescription (juce::PluginDescription& description) const override
+    {
+        description.name = description.descriptiveName = "Stand-in";
+        description.pluginFormatName  = "Test";
+        description.fileOrIdentifier  = "stand-in";
+        description.numInputChannels  = 2;
+        description.numOutputChannels = 2;
+    }
+
+    const juce::String getName() const override                  { return "Stand-in"; }
+    void prepareToPlay (double, int) override                    {}
+    void releaseResources() override                             {}
+    double getTailLengthSeconds() const override                 { return 0.0; }
+    bool acceptsMidi() const override                            { return false; }
+    bool producesMidi() const override                           { return false; }
+    juce::AudioProcessorEditor* createEditor() override          { return nullptr; }
+    bool hasEditor() const override                              { return false; }
+    int getNumPrograms() override                                { return 1; }
+    int getCurrentProgram() override                             { return 0; }
+    void setCurrentProgram (int) override                        {}
+    const juce::String getProgramName (int) override             { return {}; }
+    void changeProgramName (int, const juce::String&) override   {}
+    void getStateInformation (juce::MemoryBlock&) override       {}
+    void setStateInformation (const void*, int) override         {}
+
+    std::vector<juce::AudioPlayHead::PositionInfo> positions;
+    int blocks = 0;
+};
+
+struct StateChangeCounter : juce::AudioProcessorListener
+{
+    std::atomic<int> count { 0 };
+    void audioProcessorParameterChanged (juce::AudioProcessor*, int, float) override {}
+    void audioProcessorChanged (juce::AudioProcessor*, const ChangeDetails& details) override
+    {
+        if (details.nonParameterStateChanged)
+            ++count;
+    }
+};
+
+void testHostHearsOfChanges()
+{
+    std::printf ("The host hears of changes that aren't parameters:\n");
+    using Slot = PreDropAudioProcessor::EffectSlot;
+
+    PreDropAudioProcessor p;
+    p.prepareToPlay (48000.0, 512);
+    StateChangeCounter counter;
+    p.addListener (&counter);
+
+    // Whether `change` gets the host told (the processor's timer passes it on).
+    const auto tells = [&] (auto&& change)
+    {
+        pumpMessages (150);   // anything already on its way
+        const int before = counter.count.load();
+        change();
+        return pumpUntil ([&] { return counter.count.load() > before; });
+    };
+    const auto staysQuiet = [&] (auto&& change)
+    {
+        pumpMessages (150);
+        const int before = counter.count.load();
+        change();
+        pumpMessages (400);
+        return counter.count.load() == before;
+    };
+
+    const auto wav = writeWav ("predrop-dirty-riser.wav", 48000.0, 1.0, 2, false);
+    check (tells ([&] { p.getRiser().load (wav); }), "loading a riser sample");
+    check (tells ([&]
+    {
+        auto timing = p.getRiser().getTiming();
+        timing.bpm = timing.bpm > 100.0 ? 90.0 : 140.0;
+        p.getRiser().setTiming (timing);
+    }), "changing its BPM");
+
+    juce::MemoryBlock withSample;
+    p.getStateInformation (withSample);
+    check (tells ([&] { p.getRiser().clear(); }), "going back to the noise riser");
+    check (tells ([&] { p.getLink().setTrackName ("Lead"); }), "naming the track");
+    check (tells ([&] { p.getPresets().loadInit(); }), "loading a preset (the init one)");
+    check (tells ([&] { p.getEffectPlugins().useBuiltIn (Slot::reverb); }), "choosing the built-in reverb");
+
+    // Opening a project isn't a change.
+    check (staysQuiet ([&] { p.setStateInformation (withSample.getData(), (int) withSample.getSize()); }),
+           "restoring a saved state (with a riser sample) says nothing");
+    juce::AudioBuffer<float> silence (2, 512);
+    silence.clear();
+    juce::MidiBuffer midi;
+    check (staysQuiet ([&] { p.processBlock (silence, midi); }), "nor does playing");
+
+    // A hosted plug-in moving its own readouts as it plays isn't an edit
+    // either. The user changing its settings is, automatable or not.
+    {
+        auto standIn = std::make_unique<StandInPlugin>();
+        auto* plugin = standIn.get();
+        check (tells ([&] { p.getEffectPlugins().adopt (Slot::reverb, std::move (standIn)); }), "putting a plug-in in a slot");
+        check (staysQuiet ([&]
+               {
+                   for (int i = 0; i < 8; ++i)
+                       p.processBlock (silence, midi);
+               }) && plugin->blocks >= 8,
+               "nor does playing a hosted plug-in that moves its level and gain-reduction readouts ("
+                   + std::to_string (plugin->blocks) + " blocks)");
+        check (tells ([&] { plugin->knob().setValueNotifyingHost (0.7f); }), "turning a hosted plug-in's knob");
+        check (tells ([&]
+               {
+                   auto& mode = plugin->mode();
+                   mode.beginChangeGesture();
+                   mode.setValueNotifyingHost (1.0f);
+                   mode.endChangeGesture();
+               }), "switching a setting of its that hosts can't automate");
+        p.getEffectPlugins().useBuiltIn (Slot::reverb);
+    }
+
+    const juce::File vst3 (PREDROP_TEST_VST3);
+    if (vst3.exists())
+    {
+        check (tells ([&] { p.getEffectPlugins().load (Slot::delay, vst3); }), "loading a VST3 into a slot");
+        auto* hosted = p.getEffectPlugins().getInstance (Slot::delay);
+        auto* knob   = hosted != nullptr && ! hosted->getParameters().isEmpty() ? hosted->getParameters()[0] : nullptr;
+        check (knob != nullptr && tells ([&] { knob->setValueNotifyingHost (knob->getValue() > 0.5f ? 0.2f : 0.8f); }),
+               "turning a knob in the hosted plug-in");
+
+        juce::MemoryBlock withPlugin;
+        p.getStateInformation (withPlugin);
+        PreDropAudioProcessor reopened;
+        StateChangeCounter reopenedCounter;
+        reopened.addListener (&reopenedCounter);
+        reopened.setStateInformation (withPlugin.getData(), (int) withPlugin.getSize());
+        pumpMessages (400);
+        check (reopenedCounter.count.load() == 0 && reopened.getEffectPlugins().getName (Slot::delay).isNotEmpty(),
+               "reopening a set with a hosted plug-in says nothing");
+        reopened.removeListener (&reopenedCounter);
+    }
+
+    p.removeListener (&counter);
+    wav.deleteFile();
+}
+
 void testEffectPlugins()
 {
     std::printf ("Effect plug-ins:\n");
@@ -1385,6 +1727,42 @@ void testEffectPlugins()
     reopened.setStateInformation (state.getData(), (int) state.getSize());
     check (reopened.getEffectPlugins().getName (Slot::reverb) == "ZandersPreDrop" && reopened.getEffectPlugins().getName (Slot::delay).isEmpty(),
            "a reopened set has its plug-in back");
+
+    // Saved settings declaring more than they carry are refused unread: the
+    // plug-in still loads, from its own defaults.
+    {
+        auto damaged = juce::AudioProcessor::getXmlFromBinary (state.getData(), (int) state.getSize());
+        auto* plugins = damaged != nullptr ? damaged->getChildByName ("EFFECT_PLUGINS") : nullptr;
+        auto* damagedSlot = plugins != nullptr ? plugins->getChildByName ("SLOT") : nullptr;
+        juce::MemoryBlock damagedState;
+        if (damagedSlot != nullptr)
+        {
+            damagedSlot->setAttribute ("state", "999999999.AAAA");
+            juce::AudioProcessor::copyXmlToBinary (*damaged, damagedState);
+        }
+        PreDropAudioProcessor fromDamaged;
+        fromDamaged.setStateInformation (damagedState.getData(), (int) damagedState.getSize());
+        check (damagedSlot != nullptr && fromDamaged.getEffectPlugins().getName (Slot::reverb) == "ZandersPreDrop",
+               "a plug-in whose saved settings declare 1 GB but carry 3 bytes loads with its defaults");
+    }
+
+    // A host restoring on another thread leaves the plug-ins for the message
+    // thread to load. A restore there in the meantime is the newer one: the
+    // waiting one must neither be saved in its place nor load over it later.
+    {
+        juce::MemoryBlock builtInState;
+        PreDropAudioProcessor().getStateInformation (builtInState);
+        std::thread ([&] { reopened.setStateInformation (state.getData(), (int) state.getSize()); }).join();
+        reopened.setStateInformation (builtInState.getData(), (int) builtInState.getSize());
+        juce::MemoryBlock resavedState;
+        reopened.getStateInformation (resavedState);
+        const auto resavedXml = juce::AudioProcessor::getXmlFromBinary (resavedState.getData(), (int) resavedState.getSize());
+        check (resavedXml != nullptr && resavedXml->getChildByName ("EFFECT_PLUGINS") == nullptr,
+               "a restore on the message thread replaces one still waiting: saving then saves the newer one");
+        pumpMessages (100);
+        check (reopened.getEffectPlugins().getName (Slot::reverb).isEmpty(),
+               "and the older one doesn't load over it afterwards");
+    }
 
     // On a computer without the plug-in: the built-in plays, and the plug-in's
     // settings are kept, so saving there doesn't lose them.
@@ -1522,7 +1900,9 @@ void testEffectPluginHostIntegration()
     juce::MidiBuffer midi;
     p.processBlock (buffer, midi);
     auto* hosted = p.getEffectPlugins().getInstance (Slot::delay);
-    check (hosted != nullptr && hosted->getPlayHead() == &hostPlayHead,
+    const auto* given = hosted != nullptr ? hosted->getPlayHead() : nullptr;
+    const auto heard = given != nullptr ? given->getPosition() : juce::Optional<juce::AudioPlayHead::PositionInfo>();
+    check (heard.hasValue() && heard->getIsPlaying() && juce::exactlyEqual (heard->getBpm().orFallback (0.0), 128.0),
            "a hosted plug-in gets the host's playhead (tempo, position, transport)");
     check (p.getEffectPlugins().getInstance (Slot::reverb) == nullptr, "an empty slot has no plug-in instance");
 
@@ -1545,6 +1925,91 @@ void testEffectPluginHostIntegration()
            "saved before it's loaded, the restored plug-in is kept");
     check (pumpUntil ([&] { return restored.getEffectPlugins().getName (Slot::delay) == "ZandersPreDrop"; }),
            "the message thread loads it right after");
+}
+
+// Playing at 120 BPM in 4/4 at 48 kHz (24000 samples a beat), a few
+// samples before the second bar.
+struct BarLinePlayHead : juce::AudioPlayHead
+{
+    static constexpr double ppq = 3.95;
+    static constexpr juce::int64 samples = 94800;
+    bool playing = true;
+
+    juce::Optional<PositionInfo> getPosition() const override
+    {
+        PositionInfo info;
+        info.setIsPlaying (playing);
+        info.setBpm (120.0);
+        info.setTimeSignature (TimeSignature { 4, 4 });
+        info.setTimeInSamples (samples);
+        info.setTimeInSeconds ((double) samples / 48000.0);
+        info.setPpqPosition (ppq);
+        info.setPpqPositionOfLastBarStart (0.0);
+        info.setBarCount (0);
+        return info;
+    }
+};
+
+void testHostedPlayheadInPieces()
+{
+    std::printf ("A hosted plug-in in a block larger than prepared:\n");
+    using Slot = PreDropAudioProcessor::EffectSlot;
+
+    // A host handing over 2048 samples after preparing for 512 has PreDrop
+    // run them as four pieces. Each must reach a hosted plug-in with the
+    // position the host would have given a block starting there.
+    PreDropAudioProcessor p;
+    p.prepareToPlay (48000.0, 512);
+    auto standIn = std::make_unique<StandInPlugin>();
+    auto* plugin = standIn.get();
+    p.getEffectPlugins().adopt (Slot::reverb, std::move (standIn));
+
+    BarLinePlayHead host;
+    p.setPlayHead (&host);
+    juce::AudioBuffer<float> buffer (2, 2048);
+    juce::MidiBuffer midi;
+    const auto play = [&]
+    {
+        buffer.clear();
+        plugin->positions.clear();
+        p.processBlock (buffer, midi);
+        return plugin->positions;
+    };
+
+    const auto pieces = play();
+    check (pieces.size() == 4, "it is handed the block as four pieces (" + std::to_string (pieces.size()) + ")");
+    bool samplesMove = pieces.size() == 4, beatsMove = pieces.size() == 4;
+    for (size_t i = 0; i < pieces.size(); ++i)
+    {
+        const auto offset = (juce::int64) (512 * i);
+        samplesMove = samplesMove && pieces[i].getTimeInSamples().orFallback (-1) == BarLinePlayHead::samples + offset
+                                  && std::abs (pieces[i].getTimeInSeconds().orFallback (-1.0) - (double) (BarLinePlayHead::samples + offset) / 48000.0) < 1.0e-9;
+        beatsMove = beatsMove && std::abs (pieces[i].getPpqPosition().orFallback (-1.0) - (BarLinePlayHead::ppq + (double) offset / 24000.0)) < 1.0e-9;
+    }
+    check (samplesMove, "each piece reports its own sample position and time");
+    check (beatsMove, "and its own beat position");
+    check (pieces.size() == 4
+             && juce::exactlyEqual (pieces[2].getPpqPositionOfLastBarStart().orFallback (-1.0), 0.0) && pieces[2].getBarCount().orFallback (-1) == 0
+             && juce::exactlyEqual (pieces[3].getPpqPositionOfLastBarStart().orFallback (-1.0), 4.0) && pieces[3].getBarCount().orFallback (-1) == 1,
+           "the piece past the bar line reports the new bar");
+
+    // A stopped transport stays where it is.
+    host.playing = false;
+    const auto stopped = play();
+    check (stopped.size() == 4 && std::all_of (stopped.begin(), stopped.end(), [] (const auto& position)
+           {
+               return position.getTimeInSamples().orFallback (-1) == BarLinePlayHead::samples
+                   && juce::exactlyEqual (position.getPpqPosition().orFallback (-1.0), BarLinePlayHead::ppq);
+           }), "stopped, every piece reports the host's position");
+
+    // A block that fits is one piece, at just the position the host gives.
+    host.playing = true;
+    buffer.setSize (2, 512, false, false, true);
+    const auto whole = play();
+    check (whole.size() == 1 && whole[0].getTimeInSamples().orFallback (-1) == BarLinePlayHead::samples
+             && juce::exactlyEqual (whole[0].getPpqPosition().orFallback (-1.0), BarLinePlayHead::ppq),
+           "a block that fits gets the host's position as it is");
+    p.setPlayHead (nullptr);
 }
 
 void testHostedEffectEdges()
@@ -1971,8 +2436,12 @@ void testPresets()
                     typedRow = row;
             check (typedRow > 0 && panel->isRowCurrent (typedRow), "the panel lists it at once, lit");
             pill->startNaming().field().setText ("Cancelled", juce::dontSendNotification);
+            const juce::Component::SafePointer<juce::Component> finished (pill->getPrompt());
             pill->finishNaming (0);
             check (! presets.fileFor ("Cancelled").existsAsFile() && pill->getPrompt() == nullptr, "Cancel saves nothing");
+            check (finished != nullptr && finished->getParentComponent() == nullptr,
+                   "a finished prompt leaves the editor at once, but lives on until its own key's click has returned");
+            check (pumpUntil ([&] { return finished == nullptr; }), "and then goes");
 
             // UPDATE and DELETE act on the preset in use.
             setParam (p, "reverbDamping", 0.15f);
@@ -2014,6 +2483,38 @@ void testPresets()
                      && presets.getCurrentName() == "From The Pill",
                    "deleting another preset leaves the current one named");
             check (presets.remove ("Not There").isNotEmpty() && presets.remove ("  ").isNotEmpty(), "deleting one that isn't there is refused");
+
+            // Export: a preset always ends in .predrop. Named otherwise in the
+            // save dialog, which then checked a different file, it asks over
+            // the editor before replacing a file already there.
+            {
+                const auto out = root.getChildFile ("Out");
+                out.createDirectory();
+                const auto kept = out.getChildFile ("Keep.predrop");
+                kept.replaceWithText ("keep me");
+
+                pill->exportChosen (out.getChildFile ("Keep.txt"));
+                auto* replacing = pill->getReplacePrompt();
+                check (replacing != nullptr && replacing->getParentComponent() == editor.get()
+                         && replacing->getMessage().contains ("\"Keep.predrop\"")
+                         && replacing->confirm().getButtonText() == "REPLACE" && kept.loadFileAsString() == "keep me",
+                       "exporting as Keep.txt, with Keep.predrop already there, asks first, over the editor");
+                pill->finishReplacing (0);
+                check (pill->getReplacePrompt() == nullptr && kept.loadFileAsString() == "keep me",
+                       "Cancel leaves the file there as it was");
+
+                pill->exportChosen (out.getChildFile ("Keep.txt"));
+                if (auto* again = pill->getReplacePrompt())
+                    again->confirm().triggerClick();
+                check (pumpUntil ([&] { return kept.loadFileAsString() != "keep me"; }) && pill->getReplacePrompt() == nullptr
+                         && presets.importFrom (kept).isEmpty(),
+                       "REPLACE writes the preset over it");
+
+                pill->exportChosen (out.getChildFile ("Fresh.txt"));
+                check (pill->getReplacePrompt() == nullptr && out.getChildFile ("Fresh.predrop").existsAsFile(),
+                       "with nothing there, it's written straight away as Fresh.predrop");
+                presets.load (presets.fileFor ("From The Pill"));
+            }
 
             // Init: back to the default sound, leaving Amount and the track levels.
             setParam (p, "reverbSize", 0.4f);
@@ -2299,6 +2800,7 @@ int main()
     testStateRoundTrip();
     testEditor();
     testBuildUpCurveDrag();
+    testSavedData();
     testRiserSampleLoading();
     testRiserSampleEditor();
     testRiserTiming();
@@ -2317,8 +2819,10 @@ int main()
     testLinkingEditors();
     testReturnRole();
     testEffectPlugins();
+    testHostHearsOfChanges();
     testHostedEffectEdges();
     testEffectPluginHostIntegration();
+    testHostedPlayheadInPieces();
     testEmptyTrackList();
     testUnboundIndicators();
     testButtonStates();

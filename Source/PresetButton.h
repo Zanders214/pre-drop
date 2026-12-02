@@ -126,7 +126,7 @@ protected:
         if (result == 1 && ! confirmButton.isEnabled())
             return;
         if (onFinish != nullptr)
-            onFinish (result);   // deletes this
+            onFinish (result);   // takes this off the editor, to be deleted once the click returns
     }
 
     /** Where what the prompt shows goes, in this component. */
@@ -195,30 +195,67 @@ private:
 };
 
 /** PresetDeletePrompt: asks before a preset is deleted, naming it. */
-class PresetDeletePrompt final : public PresetPrompt
+/** A yes / no question over the editor: a sentence, and a key that confirms it. */
+class PresetQuestionPrompt : public PresetPrompt
 {
 public:
-    PresetDeletePrompt (const juce::String& presetName, juce::LookAndFeel& pills)
-        : PresetPrompt ("DELETE PRESET", "DELETE", 32.0f, pills), name (presetName)
+    PresetQuestionPrompt (juce::String titleText, juce::String confirmText, juce::String questionText, juce::LookAndFeel& pills)
+        : PresetPrompt (std::move (titleText), std::move (confirmText), 32.0f, pills), question (std::move (questionText))
     {
     }
 
-    const juce::String& getPresetName() const noexcept { return name; }
-
     /** The question asked. */
-    juce::String getMessage() const { return "Delete \"" + name + "\" from your presets? This can't be undone."; }
+    const juce::String& getMessage() const noexcept { return question; }
 
 private:
     void paintContent (juce::Graphics& g) override
     {
         g.setFont (PreDrop::Fonts::sans (12.0f * scale(), false, 0.0f));
         g.setColour (Zanders::theme().ink.regular);
-        g.drawFittedText (getMessage(), getContent(), juce::Justification::centredLeft, 2, 1.0f);
+        g.drawFittedText (question, getContent(), juce::Justification::centredLeft, 2, 1.0f);
     }
 
+    const juce::String question;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PresetQuestionPrompt)
+};
+
+/** Asks before deleting a preset. */
+class PresetDeletePrompt final : public PresetQuestionPrompt
+{
+public:
+    PresetDeletePrompt (const juce::String& presetName, juce::LookAndFeel& pills)
+        : PresetQuestionPrompt ("DELETE PRESET", "DELETE",
+                                "Delete \"" + presetName + "\" from your presets? This can't be undone.", pills),
+          name (presetName)
+    {
+    }
+
+    const juce::String& getPresetName() const noexcept { return name; }
+
+private:
     const juce::String name;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PresetDeletePrompt)
+};
+
+/** Asks before an export writes over a file that is already there. */
+class PresetReplacePrompt final : public PresetQuestionPrompt
+{
+public:
+    PresetReplacePrompt (const juce::File& existing, juce::LookAndFeel& pills)
+        : PresetQuestionPrompt ("REPLACE FILE", "REPLACE",
+                                "\"" + existing.getFileName() + "\" is already there. Replace it with this preset?", pills),
+          file (existing)
+    {
+    }
+
+    const juce::File& getFile() const noexcept { return file; }
+
+private:
+    const juce::File file;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PresetReplacePrompt)
 };
 
 /**
@@ -254,6 +291,7 @@ public:
     ~PresetButton() override
     {
         prompt.reset();
+        retiredPrompt.reset();
         panel.reset();
     }
 
@@ -428,7 +466,7 @@ public:
         if (naming == nullptr)
             return;
         const auto newName = naming->field().getText();
-        prompt.reset();
+        dismissPrompt();
         if (result == 1)
             saveAs (newName);
         afterPrompt();
@@ -451,7 +489,7 @@ public:
         if (deleting == nullptr)
             return;
         const auto doomed = deleting->getPresetName();
-        prompt.reset();
+        dismissPrompt();
         if (result == 1)
             report (presets.remove (doomed), "Couldn't delete the preset");
         afterPrompt();
@@ -459,6 +497,37 @@ public:
 
     PresetNamePrompt*   getPrompt() noexcept       { return dynamic_cast<PresetNamePrompt*> (prompt.get()); }
     PresetDeletePrompt* getDeletePrompt() noexcept { return dynamic_cast<PresetDeletePrompt*> (prompt.get()); }
+
+    PresetReplacePrompt* getReplacePrompt() noexcept { return dynamic_cast<PresetReplacePrompt*> (prompt.get()); }
+
+    /** Exports to the file picked in the save dialog. A preset always gets
+        the .predrop extension; when that changes the name the dialog checked,
+        a file already there is only replaced once the user says so, over the
+        editor; finishReplacing() closes the question, exporting on 1. */
+    void exportChosen (const juce::File& chosen)
+    {
+        const auto target = chosen.withFileExtension (PresetManager::fileExtension);
+        if (target == chosen || ! target.exists())
+        {
+            report (presets.exportTo (target), "Couldn't export the preset");
+            return;
+        }
+
+        auto& asking = show (std::make_unique<PresetReplacePrompt> (target, keys));
+        asking.setOnFinish ([this] (int result) { finishReplacing (result); });
+    }
+
+    void finishReplacing (int result)
+    {
+        const auto* asking = getReplacePrompt();
+        if (asking == nullptr)
+            return;
+        const auto target = asking->getFile();
+        dismissPrompt();
+        if (result == 1)
+            report (presets.exportTo (target), "Couldn't export the preset");
+        afterPrompt();
+    }
 
 private:
     /** A part of the window that clicks: painted by the window. */
@@ -497,6 +566,22 @@ private:
         return getTopLevelComponent();
     }
 
+    // Takes the prompt off the editor now, and deletes it once the call that
+    // finished it (one of its own keys) has returned.
+    void dismissPrompt()
+    {
+        if (prompt == nullptr)
+            return;
+        if (auto* parent = prompt->getParentComponent())
+            parent->removeChildComponent (prompt.get());
+        retiredPrompt = std::move (prompt);
+        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer (this)]
+        {
+            if (safe != nullptr)
+                safe->retiredPrompt.reset();
+        });
+    }
+
     void afterPrompt()
     {
         refresh();
@@ -532,7 +617,7 @@ private:
                               [safe = juce::Component::SafePointer (this)] (const juce::FileChooser& fc)
         {
             if (safe != nullptr && fc.getResult() != juce::File())
-                report (safe->presets.exportTo (fc.getResult()), "Couldn't export the preset");
+                safe->exportChosen (fc.getResult());
         });
     }
 
@@ -566,6 +651,7 @@ private:
     Zone                               next;
     Zone                               name;
     std::unique_ptr<PresetPrompt>      prompt;   // naming or deleting, over the editor
+    std::unique_ptr<PresetPrompt>      retiredPrompt;   // a finished one, until its key's click returns
     std::unique_ptr<PresetPanel>       panel;
     std::unique_ptr<juce::FileChooser> chooser;
     juce::String                       shownName { "?" };   // forces the first label

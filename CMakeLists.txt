@@ -20,6 +20,8 @@ if(DEFINED JUCE_PATH)
     add_subdirectory(${JUCE_PATH} juce_build)
 else()
     include(FetchContent)
+    # CI caches the fetched sources under keys naming each GIT_TAG here (the
+    # .github/workflows files): change them together.
     FetchContent_Declare(JUCE
         GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
         GIT_TAG        8.0.4
@@ -60,7 +62,16 @@ juce_add_plugin(PreDrop
     AU_MAIN_TYPE                kAudioUnitType_Effect
     AAX_IDENTIFIER              com.zandersaudio.predrop
     AAX_CATEGORY                AAX_ePlugInCategory_Effect
-    DISABLE_AAX_MULTI_MONO      TRUE)
+    DISABLE_AAX_MULTI_MONO      TRUE
+    # The standalone app takes its input from the microphone / audio interface,
+    # which macOS only allows an app that says why.
+    MICROPHONE_PERMISSION_ENABLED TRUE
+    MICROPHONE_PERMISSION_TEXT  "PreDrop processes the audio coming in from your audio interface or microphone."
+    # For notarizing a release (.github/workflows/release.yml signs with the
+    # entitlements JUCE writes from these). The app hosts other developers'
+    # VST3s in its effect slots, which library validation would refuse.
+    HARDENED_RUNTIME_ENABLED    TRUE
+    HARDENED_RUNTIME_OPTIONS    com.apple.security.device.audio-input com.apple.security.cs.disable-library-validation)
 
 juce_generate_juce_header(PreDrop)
 
@@ -194,7 +205,8 @@ endif()
 # runs the real audio callback under -fsanitize=realtime so any malloc / lock /
 # syscall on the audio thread fails the build. Needs clang >= 20; CI runs it on
 # Linux only. Defining PREDROP_RT_NONBLOCKING as the clang attribute here is what
-# arms the [[clang::nonblocking]] annotation on PreDropEngine::process.
+# arms the [[clang::nonblocking]] annotations: on the processor's whole audio
+# callback (PreDropAudioProcessor::process) and on PreDropEngine::process.
 # ---------------------------------------------------------------------------
 if(PREDROP_RT_SANITIZE)
     juce_add_console_app(rt_check PRODUCT_NAME "rt_check")

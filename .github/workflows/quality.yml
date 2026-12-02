@@ -51,7 +51,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: build-rt/_deps
-          key: juce-rt-${{ runner.os }}-8.0.4
+          key: juce-rt-${{ runner.os }}-8.0.4-stretch-1.4.0   # the GIT_TAGs in CMakeLists.txt
 
       - name: Configure
         run: >

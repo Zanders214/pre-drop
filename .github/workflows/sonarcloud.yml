@@ -59,7 +59,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: build/_deps
-          key: juce-${{ runner.os }}-8.0.4
+          key: juce-${{ runner.os }}-8.0.4-stretch-1.4.0   # the GIT_TAGs in CMakeLists.txt
 
       - name: Configure (coverage + compilation database)
         run: >

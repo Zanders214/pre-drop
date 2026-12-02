@@ -42,12 +42,17 @@ public:
     juce::AudioPluginInstance* getPlugin() const noexcept { return plugin.get(); }
     const juce::PluginDescription& getDescription() const { return description; }
 
-    /** Passes on the host's playhead (tempo, position, transport). Audio thread,
-        before process(): a plug-in reads it while processing. */
+    /** Passes on the host's playhead (tempo, position, transport) for the
+        host's next block. Audio thread, before process(): a plug-in reads it
+        while processing. */
     void setPlayHead (juce::AudioPlayHead* playHead) noexcept
     {
-        if (plugin != nullptr)
-            plugin->setPlayHead (playHead);
+        if (plugin == nullptr)
+            return;
+
+        head.host   = playHead;
+        head.offset = 0;
+        plugin->setPlayHead (playHead != nullptr ? &head : nullptr);
     }
 
     /** (Re)prepares the plug-in. Never while process() can run. */
@@ -56,6 +61,7 @@ public:
         if (plugin == nullptr)
             return;
 
+        head.sampleRate = sampleRate;
         plugin->releaseResources();
         plugin->setRateAndBufferSizeDetails (sampleRate, maximumBlockSize);
         plugin->prepareToPlay (sampleRate, maximumBlockSize);
@@ -74,6 +80,7 @@ public:
         {
             for (int ch = 0; ch < numChannels; ++ch)
                 juce::FloatVectorOperations::clear (wet[ch], numSamples);
+            head.offset += numSamples;
             return;
         }
 
@@ -94,6 +101,11 @@ public:
         midi.clear();
         plugin->processBlock (block, midi);
 
+        // The engine runs a host block larger than it was prepared for in
+        // pieces, calling this once for each, in order: the next one starts
+        // this much further into the host's block.
+        head.offset += numSamples;
+
         const int outputs = juce::jmax (1, plugin->getTotalNumOutputChannels());
         for (int ch = 0; ch < numChannels; ++ch)
             juce::FloatVectorOperations::copy (wet[ch], scratch.getReadPointer (juce::jmin (ch, outputs - 1)), numSamples);
@@ -109,6 +121,63 @@ public:
     static constexpr float dryLeakWarning = 0.6f;
 
 private:
+    /** The host's playhead, moved on to where this piece of the host's block
+        starts. In one piece (the usual case) it reports just what the host
+        does; in several, each reports the position the host would have given
+        a block starting there, as the engine's own transport does. */
+    struct PieceHead final : juce::AudioPlayHead
+    {
+        juce::AudioPlayHead* host = nullptr;
+        juce::int64          offset = 0;       // samples into the host's block
+        double               sampleRate = 0.0;
+
+        juce::Optional<PositionInfo> getPosition() const override
+        {
+            if (host == nullptr)
+                return {};
+
+            auto position = host->getPosition();
+            if (! position.hasValue() || offset == 0 || ! position->getIsPlaying() || sampleRate <= 0.0)
+                return position;   // a stopped transport stays where it is
+
+            auto& info = *position;
+            if (const auto samples = info.getTimeInSamples())
+                info.setTimeInSamples (*samples + offset);
+            if (const auto seconds = info.getTimeInSeconds())
+                info.setTimeInSeconds (*seconds + (double) offset / sampleRate);
+
+            const auto bpm = info.getBpm();
+            const auto ppq = info.getPpqPosition();
+            if (! bpm.hasValue() || *bpm <= 0.0 || ! ppq.hasValue())
+                return position;
+
+            const double now = *ppq + (double) offset * *bpm / (60.0 * sampleRate);
+            info.setPpqPosition (now);
+
+            // Past a bar line, the bar it reports starting is the new one.
+            const auto barStart = info.getPpqPositionOfLastBarStart();
+            const auto meter    = info.getTimeSignature();
+            if (barStart.hasValue() && meter.hasValue() && meter->numerator > 0 && meter->denominator > 0)
+            {
+                const double barLength = 4.0 * meter->numerator / meter->denominator;
+                const auto bars = (juce::int64) std::floor ((now - *barStart) / barLength);
+                if (bars > 0)
+                {
+                    info.setPpqPositionOfLastBarStart (*barStart + (double) bars * barLength);
+                    if (const auto count = info.getBarCount())
+                        info.setBarCount (*count + bars);
+                }
+            }
+            return position;
+        }
+
+        // A plug-in starting or stopping the transport asks the host.
+        bool canControlTransport() override         { return host != nullptr && host->canControlTransport(); }
+        void transportPlay (bool shouldPlay) override { if (host != nullptr) host->transportPlay (shouldPlay); }
+        void transportRecord (bool shouldRecord) override { if (host != nullptr) host->transportRecord (shouldRecord); }
+        void transportRewind() override             { if (host != nullptr) host->transportRewind(); }
+    };
+
     // Correlates this block's output with the input from `latency` samples
     // earlier, which is where a dry signal passing through would line up.
     void measureDryLeak (const float* output, int numSamples, int blockStart) noexcept
@@ -145,6 +214,7 @@ private:
     int                      historyPos = 0;
     juce::MidiBuffer         midi;
     std::atomic<float>       leak { 0.0f };
+    PieceHead                head;
 
     JUCE_DECLARE_NON_COPYABLE (HostedEffect)
 };

@@ -16,6 +16,8 @@ jobs:
   build:
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    env:
+      PLUGINVAL_VERSION: v1.0.4   # the latest stable release (2.0 is in beta)
     strategy:
       fail-fast: false
       matrix:
@@ -63,7 +65,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: build/_deps
-          key: juce-${{ runner.os }}-8.0.4
+          key: juce-${{ runner.os }}-8.0.4-stretch-1.4.0   # the GIT_TAGs in CMakeLists.txt
 
       - name: Configure
         run: >
@@ -78,12 +80,13 @@ jobs:
         run: ctest --test-dir build --build-config Release --output-on-failure
 
       # Every OS validates the VST3 it just built, so no job rebuilds the plugin
-      # only to validate it. Linux runs in-process under xvfb with a pinned
-      # pluginval and a long timeout (the shared runners are slow).
+      # only to validate it, with the same pinned pluginval everywhere (a new
+      # release can't change the verdict unseen). Linux runs in-process under
+      # xvfb with a long timeout (the shared runners are slow).
       - name: Validate VST3 (Linux)
         if: runner.os == 'Linux'
         run: |
-          curl -fL --retry 4 --retry-all-errors -o pluginval.zip https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Linux.zip
+          curl -fL --retry 4 --retry-all-errors -o pluginval.zip "https://github.com/Tracktion/pluginval/releases/download/${{ env.PLUGINVAL_VERSION }}/pluginval_Linux.zip"
           unzip -o pluginval.zip && chmod +x pluginval
           VST3=$(find build -name '*.vst3' -path '*_artefacts*' | head -1)
           echo "Validating $VST3"
@@ -92,13 +95,13 @@ jobs:
       - name: Download pluginval (macOS)
         if: runner.os == 'macOS'
         run: |
-          curl -fL --retry 4 --retry-all-errors "https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip" -o pluginval.zip
+          curl -fL --retry 4 --retry-all-errors "https://github.com/Tracktion/pluginval/releases/download/${{ env.PLUGINVAL_VERSION }}/pluginval_macOS.zip" -o pluginval.zip
           unzip -o pluginval.zip
 
       - name: Download pluginval (Windows)
         if: runner.os == 'Windows'
         run: |
-          curl -fL --retry 4 --retry-all-errors "https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip" -o pluginval.zip
+          curl -fL --retry 4 --retry-all-errors "https://github.com/Tracktion/pluginval/releases/download/${{ env.PLUGINVAL_VERSION }}/pluginval_Windows.zip" -o pluginval.zip
           7z x pluginval.zip -y
 
       - name: Validate VST3 (macOS)
