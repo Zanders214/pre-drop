@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796215553429,
+  "lastUpdate": 1796225172836,
   "repoUrl": "https://github.com/ZandersAudio/pre-drop",
   "entries": {
     "ZandersPreDrop DSP": [
@@ -1291,6 +1291,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "DSP load @48k/512",
             "value": 0.422,
+            "unit": "%"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "152227414+Zanders214@users.noreply.github.com",
+            "name": "Dennis Zanders",
+            "username": "Zanders214"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ac7d3d78866bc1f8315d2897f30ac0cd96a5b001",
+          "message": "Merge pull request #42 from ZandersAudio/claude/installers-uninstall\n\nAdd a macOS uninstaller, keep the installer off other copies, run on macOS 10.13",
+          "timestamp": "2026-12-02T16:21:44+01:00",
+          "tree_id": "6e31f068efd9d913ff3dc7f2ceffcdbe61b1a767",
+          "url": "https://github.com/ZandersAudio/pre-drop/commit/ac7d3d78866bc1f8315d2897f30ac0cd96a5b001"
+        },
+        "date": 1796225172191,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "processBlock",
+            "value": 36194.628,
+            "unit": "ns/block"
+          },
+          {
+            "name": "DSP load @48k/512",
+            "value": 0.339,
             "unit": "%"
           }
         ]
