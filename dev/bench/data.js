@@ -1,6 +1,6 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796135979331,
-  "repoUrl": "https://github.com/Zanders214/pre-drop",
+  "lastUpdate": 1796209682288,
+  "repoUrl": "https://github.com/ZandersAudio/pre-drop",
   "entries": {
     "ZandersPreDrop DSP": [
       {
@@ -1155,6 +1155,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "DSP load @48k/512",
             "value": 0.272,
+            "unit": "%"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "152227414+Zanders214@users.noreply.github.com",
+            "name": "Dennis Zanders",
+            "username": "Zanders214"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4753fbcce1d8c0e0983b81d1cfd0da72740485aa",
+          "message": "Merge pull request #38 from ZandersAudio/claude/full-review-fixes\n\nFix the full review's findings",
+          "timestamp": "2026-12-02T12:03:48+01:00",
+          "tree_id": "9aae91713d8bb6aed9144bd91b0da4fddce94da6",
+          "url": "https://github.com/ZandersAudio/pre-drop/commit/4753fbcce1d8c0e0983b81d1cfd0da72740485aa"
+        },
+        "date": 1796209681473,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "processBlock",
+            "value": 37885.82,
+            "unit": "ns/block"
+          },
+          {
+            "name": "DSP load @48k/512",
+            "value": 0.355,
             "unit": "%"
           }
         ]
