@@ -395,6 +395,10 @@ jobs:
           Copy-Item $aax.FullName package/ZandersPreDrop/AAX -Recurse
           Compress-Archive -Path package/ZandersPreDrop -DestinationPath dist/ZandersPreDrop-Windows-x64.zip
 
+          # The installer, with the same files (the AAX PACE-signed when that's
+          # set up), CI having built and tested it on every change.
+          ./packaging/windows/build-installer.ps1 -OutputDir dist -BuildNumber $env:GITHUB_RUN_NUMBER
+
       - name: Build macOS installer
         if: runner.os == 'macOS'
         shell: bash
@@ -521,7 +525,7 @@ jobs:
             printf 'Automated release from dev → main PR [#%s](%s): %s\n\n' "$PR_NUMBER" "$PR_URL" "$PR_TITLE"
             printf '### Downloads\n\n'
             printf -- '- **macOS:** Run `ZandersPreDrop-macOS-universal.pkg`. It installs the VST3, AU and AAX plug-ins system-wide, plus the standalone app in `/Applications`.\n'
-            printf -- '- **Windows:** `ZandersPreDrop-Windows-x64.zip`. Copy `AAX/ZandersPreDrop.aaxplugin` to `C:\\Program Files\\Common Files\\Avid\\Audio\\Plug-Ins` for Pro Tools.\n'
+            printf -- '- **Windows:** Run `ZandersPreDrop-Windows-x64-Setup.exe`. It installs the VST3 and AAX plug-ins in `C:\\Program Files\\Common Files` and the standalone app in `C:\\Program Files\\ZandersAudio`, each one optional, and Settings → Apps uninstalls them. `ZandersPreDrop-Windows-x64.zip` has the same files for installing by hand. The installer is not code-signed yet, so Windows SmartScreen may warn: choose **More info**, then **Run anyway**.\n'
             printf -- '- **Linux:** `ZandersPreDrop-Linux-x64.tar.gz`\n'
             if [ "$AAX_SIGNED" = "true" ]; then
               printf '\nThe AAX plug-ins are PACE-signed and load in Pro Tools.\n'

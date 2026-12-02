@@ -233,6 +233,10 @@ cmake -B build -DJUCE_PATH=/path/to/JUCE
 
 Built plugins land under `build/PreDrop_artefacts/`.
 
+On Windows, with [Inno Setup](https://jrsoftware.org/isinfo.php) 6.3 or later
+installed, `packaging/windows/build-installer.ps1` then builds the installer into
+`dist/`.
+
 ### AAX (Pro Tools)
 
 On macOS and Windows the build also makes an AAX plug-in,
@@ -354,6 +358,10 @@ Tests/
   PreDropVisualModelTests.cpp   framework-free tests for the editor's numeric model
   PluginTests.cpp               processor + editor: params, state, audio, offscreen renders
   rt_check.cpp                  drives the audio callback under RealtimeSanitizer (see CI)
+packaging/windows/
+  PreDrop.iss                   the Windows installer (Inno Setup): what goes where, each part optional
+  build-installer.ps1           builds it from a Release build
+  test-installer.ps1            installs it silently, checks every part, uninstalls (CI runners only)
 ```
 
 ## UI
@@ -381,21 +389,29 @@ GitHub Actions builds on Linux/macOS/Windows, runs the unit tests, and validates
 VST3 with [`pluginval`](https://github.com/Tracktion/pluginval) at strictness level 5.
 Every OS uses the same pinned pluginval release. The macOS and Windows jobs also
 upload the unsigned AAX as its own artifact (`PreDrop-AAX-macOS` /
-`PreDrop-AAX-Windows`). A RealtimeSanitizer job builds `Tests/rt_check.cpp` with
+`PreDrop-AAX-Windows`). The Windows job also builds the installer and tries it out:
+a silent install with every part where hosts and Windows look for it, a clean
+uninstall, then the VST3 alone. It uploads it as `PreDrop-Windows-Installer`.
+A RealtimeSanitizer job builds `Tests/rt_check.cpp` with
 clang 20 and fails if the audio callback allocates, locks or makes a system call.
 
 When a pull request from `dev` is merged into `main`, the release workflow builds and
 tests all three platforms and publishes a GitHub Release containing:
 
-- a Windows x64 ZIP (VST3, AAX and standalone app),
+- a Windows x64 installer and ZIP (VST3, AAX and standalone app),
 - a Linux x64 tarball (VST3 and standalone app), and
 - a universal macOS installer package (Apple Silicon and Intel).
 
 The macOS installer puts the VST3 in `/Library/Audio/Plug-Ins/VST3`, the AU in
 `/Library/Audio/Plug-Ins/Components`, the AAX in
 `/Library/Application Support/Avid/Audio/Plug-Ins`, and the standalone app in
-`/Applications`. On Windows, copy the ZIP's `AAX/ZandersPreDrop.aaxplugin` to
-`C:\Program Files\Common Files\Avid\Audio\Plug-Ins`. After installation, restart
-your DAW so it scans the newly installed plug-in. The AAX is only PACE-signed, and the
+`/Applications`. The Windows installer puts the VST3 in
+`C:\Program Files\Common Files\VST3`, the AAX in
+`C:\Program Files\Common Files\Avid\Audio\Plug-Ins`, and the standalone app in
+`C:\Program Files\ZandersAudio\ZandersPreDrop` with a Start menu entry. Each can be
+left out, and Settings → Apps uninstalls them. The ZIP has the same files for
+installing by hand. After installation, restart your DAW so it scans the newly
+installed plug-in. The Windows installer isn't code-signed yet, so SmartScreen may
+warn about it (More info → Run anyway). The AAX is only PACE-signed, and the
 macOS release only signed and notarized, when the signing secrets are set (see
 [Signing](#signing) and [Signing the macOS release](#signing-the-macos-release)).

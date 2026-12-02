@@ -137,6 +137,24 @@ jobs:
           mkdir -p aax
           7z a aax/ZandersPreDrop-AAX-Windows-unsigned.zip "./$AAX"
 
+      # The release's Windows installer, built and tried on every change (a
+      # silent install, everything in place, a clean uninstall), so a broken
+      # one never reaches a release.
+      - name: Build and test installer (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          ./packaging/windows/build-installer.ps1 -OutputDir installer
+          ./packaging/windows/test-installer.ps1 -Installer installer/ZandersPreDrop-Windows-x64-Setup.exe
+
+      - name: Upload installer (Windows)
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: PreDrop-Windows-Installer
+          path: installer/*.exe
+          if-no-files-found: error
+
       - name: Upload AAX
         if: runner.os != 'Linux'
         uses: actions/upload-artifact@v4
