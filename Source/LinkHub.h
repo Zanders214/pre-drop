@@ -51,7 +51,12 @@ public:
     {
         virtual juce::String getLinkName() const = 0;
         virtual float getLinkLevel (Effect effect) const = 0;
+        /** Sets a level, as one host gesture unless one is open (see below). */
         virtual void  setLinkLevel (Effect effect, float level) = 0;
+        /** Around a drag, so the host records one gesture, not one per move.
+            Message thread; an end without a begin does nothing. */
+        virtual void  beginLinkGesture (Effect effect) = 0;
+        virtual void  endLinkGesture (Effect effect) = 0;
     };
 
     /** What the main publishes for its tracks; written by the main, read by any

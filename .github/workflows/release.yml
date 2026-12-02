@@ -63,7 +63,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: build/_deps
-          key: release-juce-${{ runner.os }}-8.0.4
+          key: release-juce-${{ runner.os }}-8.0.4-stretch-1.4.0   # the GIT_TAGs in CMakeLists.txt
 
       - name: Configure
         run: >-
@@ -101,30 +101,138 @@ jobs:
           WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
         run: |
           set -euo pipefail
-          required=(PACE_ACCOUNT PACE_PASSWORD PACE_WCGUID)
+          # The PACE secrets alone turn AAX signing on. The certificate it signs
+          # with is shared on macOS with the VST3, AU and app (Developer ID
+          # Application), so those secrets being set without PACE's is a
+          # release without PACE signing, not a partial PACE configuration.
+          pace=(PACE_ACCOUNT PACE_PASSWORD PACE_WCGUID)
+          pace_set=0
+          for name in "${pace[@]}"; do
+            if [ -n "${!name:-}" ]; then
+              pace_set=$((pace_set + 1))
+            fi
+          done
+          if [ "$pace_set" -eq 0 ]; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::PACE secrets are not set, so the AAX is not PACE-signed and only loads in Pro Tools Developer."
+            exit 0
+          fi
+
+          # Turned on, AAX signing needs all of PACE's and the platform's certificate.
+          required=("${pace[@]}")
           if [ "$RUNNER_OS" = "macOS" ]; then
             required+=(APPLE_CERTIFICATE_P12 APPLE_CERTIFICATE_PASSWORD APPLE_SIGN_ID)
           else
             required+=(WINDOWS_CERTIFICATE_PFX WINDOWS_CERTIFICATE_PASSWORD)
           fi
-          set_count=0
           missing=()
           for name in "${required[@]}"; do
-            if [ -n "${!name}" ]; then
-              set_count=$((set_count + 1))
-            else
+            if [ -z "${!name:-}" ]; then
               missing+=("$name")
             fi
           done
-          if [ "$set_count" -eq 0 ]; then
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::AAX signing secrets are not set, so the AAX is not PACE-signed and only loads in Pro Tools Developer."
-          elif [ "${#missing[@]}" -gt 0 ]; then
+          if [ "${#missing[@]}" -gt 0 ]; then
             echo "::error::AAX signing is partly configured. Missing secrets for ${RUNNER_OS}: ${missing[*]}"
             exit 1
-          else
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
           fi
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+
+      # Signing the macOS release: the VST3, AU and app with the Developer ID
+      # Application certificate (the same one the AAX uses), the installer with
+      # a Developer ID Installer certificate, then notarizing it. Each group is
+      # all or nothing and needs the one before it; with none set the release
+      # is unsigned, as before.
+      - name: Check macOS signing secrets
+        id: macsign
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGN_ID: ${{ secrets.APPLE_SIGN_ID }}
+          APPLE_INSTALLER_CERTIFICATE_P12: ${{ secrets.APPLE_INSTALLER_CERTIFICATE_P12 }}
+          APPLE_INSTALLER_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_INSTALLER_CERTIFICATE_PASSWORD }}
+          APPLE_INSTALLER_SIGN_ID: ${{ secrets.APPLE_INSTALLER_SIGN_ID }}
+          APPLE_NOTARY_APPLE_ID: ${{ secrets.APPLE_NOTARY_APPLE_ID }}
+          APPLE_NOTARY_PASSWORD: ${{ secrets.APPLE_NOTARY_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          # Prints true when every secret named is set, false when none is.
+          group() {
+            local title="$1" set_count=0 missing=()
+            shift
+            for name in "$@"; do
+              if [ -n "${!name:-}" ]; then
+                set_count=$((set_count + 1))
+              else
+                missing+=("$name")
+              fi
+            done
+            if [ "$set_count" -eq 0 ]; then
+              echo false
+            elif [ "${#missing[@]}" -gt 0 ]; then
+              echo "::error::$title is partly configured. Missing secrets: ${missing[*]}" >&2
+              return 1
+            else
+              echo true
+            fi
+          }
+          codesign="$(group "Code signing" APPLE_CERTIFICATE_P12 APPLE_CERTIFICATE_PASSWORD APPLE_SIGN_ID)"
+          productsign="$(group "Installer signing" APPLE_INSTALLER_CERTIFICATE_P12 APPLE_INSTALLER_CERTIFICATE_PASSWORD APPLE_INSTALLER_SIGN_ID)"
+          notarize="$(group "Notarization" APPLE_NOTARY_APPLE_ID APPLE_NOTARY_PASSWORD APPLE_TEAM_ID)"
+          if [ "$productsign" = true ] && [ "$codesign" != true ]; then
+            echo "::error::Installer signing also needs the code-signing secrets (APPLE_CERTIFICATE_P12, APPLE_CERTIFICATE_PASSWORD, APPLE_SIGN_ID)."
+            exit 1
+          fi
+          if [ "$notarize" = true ] && [ "$productsign" != true ]; then
+            echo "::error::Notarization also needs the installer-signing secrets (APPLE_INSTALLER_CERTIFICATE_P12, APPLE_INSTALLER_CERTIFICATE_PASSWORD, APPLE_INSTALLER_SIGN_ID)."
+            exit 1
+          fi
+          if [ "$codesign" != true ]; then
+            echo "::notice::macOS signing secrets are not set, so the plug-ins, app and installer are unsigned and Gatekeeper warns about them."
+          elif [ "$notarize" != true ]; then
+            echo "::notice::Notarization secrets are not set, so the signed installer isn't notarized and Gatekeeper warns about it."
+          fi
+          {
+            echo "codesign=$codesign"
+            echo "productsign=$productsign"
+            echo "notarize=$notarize"
+          } >> "$GITHUB_OUTPUT"
+
+      # One keychain for every macOS signature (AAX, bundles, installer),
+      # removed at the end of the job.
+      - name: Set up signing keychain (macOS)
+        if: runner.os == 'macOS' && (steps.pace.outputs.enabled == 'true' || steps.macsign.outputs.codesign == 'true')
+        shell: bash
+        env:
+          APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_INSTALLER_CERTIFICATE_P12: ${{ secrets.APPLE_INSTALLER_CERTIFICATE_P12 }}
+          APPLE_INSTALLER_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_INSTALLER_CERTIFICATE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(uuidgen)"
+          trap 'rm -f "$RUNNER_TEMP"/signing-*.p12' EXIT
+
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          import_p12() {   # name, base64 .p12, its password
+            local cert="$RUNNER_TEMP/signing-$1.p12"
+            printf '%s' "$2" | base64 --decode > "$cert"
+            security import "$cert" -k "$KEYCHAIN" -P "$3" -T /usr/bin/codesign -T /usr/bin/pkgbuild -T /usr/bin/productsign
+          }
+          import_p12 application "$APPLE_CERTIFICATE_P12" "$APPLE_CERTIFICATE_PASSWORD"
+          if [ -n "${APPLE_INSTALLER_CERTIFICATE_P12:-}" ]; then
+            import_p12 installer "$APPLE_INSTALLER_CERTIFICATE_P12" "$APPLE_INSTALLER_CERTIFICATE_PASSWORD"
+          fi
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
+          # Searched first, before the keychains already listed (one argument each).
+          # shellcheck disable=SC2046
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          echo "SIGNING_KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
 
       - name: Find wraptool
         id: wraptool
@@ -153,23 +261,17 @@ jobs:
           PACE_ACCOUNT: ${{ secrets.PACE_ACCOUNT }}
           PACE_PASSWORD: ${{ secrets.PACE_PASSWORD }}
           PACE_WCGUID: ${{ secrets.PACE_WCGUID }}
-          APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_SIGN_ID: ${{ secrets.APPLE_SIGN_ID }}
+          NOTARIZE: ${{ steps.macsign.outputs.notarize }}
         run: |
           set -euo pipefail
-          KEYCHAIN="$RUNNER_TEMP/aax-signing.keychain-db"
-          KEYCHAIN_PASSWORD="$(uuidgen)"
-          CERT="$RUNNER_TEMP/aax-signing.p12"
-          trap 'rm -f "$CERT"' EXIT
-
-          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
-          security set-keychain-settings -lut 21600 "$KEYCHAIN"
-          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
-          printf '%s' "$APPLE_CERTIFICATE_P12" | base64 --decode > "$CERT"
-          security import "$CERT" -k "$KEYCHAIN" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
-          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
-          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          # The certificate is in the signing keychain set up above. Notarizing
+          # the installer needs everything in it signed with the hardened
+          # runtime and a secure timestamp.
+          EXTRA=()
+          if [ "$NOTARIZE" = true ]; then
+            EXTRA=(--extrasigningoptions "--options runtime --timestamp")
+          fi
 
           SIGNED="$RUNNER_TEMP/aax-signed/$(basename "$AAX")"
           mkdir -p "$(dirname "$SIGNED")"
@@ -178,6 +280,7 @@ jobs:
             --password "$PACE_PASSWORD" \
             --wcguid "$PACE_WCGUID" \
             --signid "$APPLE_SIGN_ID" \
+            ${EXTRA[@]+"${EXTRA[@]}"} \
             --in "$AAX" \
             --out "$SIGNED"
           rm -rf "$AAX"
@@ -215,10 +318,42 @@ jobs:
           cp -R "$SIGNED" "$AAX"
           "$WRAPTOOL" verify --verbose --in "$AAX"
 
-      - name: Remove signing keychain
-        if: always() && steps.pace.outputs.enabled == 'true' && runner.os == 'macOS'
+      - name: Codesign VST3, AU, app and unwrapped AAX (macOS)
+        if: steps.macsign.outputs.codesign == 'true'
         shell: bash
-        run: security delete-keychain "$RUNNER_TEMP/aax-signing.keychain-db" || true
+        env:
+          APPLE_SIGN_ID: ${{ secrets.APPLE_SIGN_ID }}
+          AAX: ${{ steps.aax.outputs.path }}
+          PACE_SIGNED: ${{ steps.pace.outputs.enabled }}
+        run: |
+          set -euo pipefail
+          # Hardened runtime and a secure timestamp, as notarization asks. The
+          # app's entitlements are JUCE's, from HARDENED_RUNTIME_OPTIONS in
+          # CMakeLists.txt: audio input, and loading other developers' VST3s
+          # into its effect slots.
+          sign() { codesign --force --options runtime --timestamp --keychain "$SIGNING_KEYCHAIN" --sign "$APPLE_SIGN_ID" "$@"; }
+
+          VST3="$(find build/PreDrop_artefacts -type d -name '*.vst3' -print -quit)"
+          AU="$(find build/PreDrop_artefacts -type d -name '*.component' -print -quit)"
+          APP="$(find build/PreDrop_artefacts -type d -name 'ZandersPreDrop.app' -print -quit)"
+          ENTITLEMENTS="$(find build/PreDrop_artefacts -type f -name 'PreDrop_Standalone.entitlements' -print -quit)"
+          test -n "$VST3" && test -n "$AU" && test -n "$APP" && test -n "$ENTITLEMENTS" && test -n "$AAX"
+
+          sign "$VST3"
+          sign "$AU"
+          sign --entitlements "$ENTITLEMENTS" "$APP"
+          bundles=("$VST3" "$AU" "$APP")
+          # The installer carries the AAX too, and notarizing it needs every
+          # bundle inside signed. Without PACE, wraptool didn't sign it, so it
+          # gets the same Developer ID signature (it still only loads in Pro
+          # Tools Developer). Re-signing a PACE-wrapped AAX would break it.
+          if [ "$PACE_SIGNED" != true ]; then
+            sign "$AAX"
+            bundles+=("$AAX")
+          fi
+          for bundle in "${bundles[@]}"; do
+            codesign --verify --strict --verbose=2 "$bundle"
+          done
 
       - name: Package Linux release
         if: runner.os == 'Linux'
@@ -263,6 +398,13 @@ jobs:
       - name: Build macOS installer
         if: runner.os == 'macOS'
         shell: bash
+        env:
+          PRODUCTSIGN: ${{ steps.macsign.outputs.productsign }}
+          NOTARIZE: ${{ steps.macsign.outputs.notarize }}
+          APPLE_INSTALLER_SIGN_ID: ${{ secrets.APPLE_INSTALLER_SIGN_ID }}
+          APPLE_NOTARY_APPLE_ID: ${{ secrets.APPLE_NOTARY_APPLE_ID }}
+          APPLE_NOTARY_PASSWORD: ${{ secrets.APPLE_NOTARY_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           set -euo pipefail
           PKG_ROOT="$RUNNER_TEMP/ZandersPreDrop-pkgroot"
@@ -289,13 +431,43 @@ jobs:
 
           VERSION="$(sed -nE 's/^project\(PreDrop VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)"
           test -n "$VERSION"
+          PKG=dist/ZandersPreDrop-macOS-universal.pkg
+          SIGN=()
+          if [ "$PRODUCTSIGN" = true ]; then
+            SIGN=(--sign "$APPLE_INSTALLER_SIGN_ID" --keychain "$SIGNING_KEYCHAIN" --timestamp)
+          fi
           pkgbuild \
             --root "$PKG_ROOT" \
             --identifier com.zandersaudio.predrop.installer \
             --version "${VERSION}.${GITHUB_RUN_NUMBER}" \
             --install-location / \
             --ownership recommended \
-            dist/ZandersPreDrop-macOS-universal.pkg
+            ${SIGN[@]+"${SIGN[@]}"} \
+            "$PKG"
+
+          if [ "$NOTARIZE" = true ]; then
+            notary=(--apple-id "$APPLE_NOTARY_APPLE_ID" --password "$APPLE_NOTARY_PASSWORD" --team-id "$APPLE_TEAM_ID")
+            RESULT="$(xcrun notarytool submit "$PKG" "${notary[@]}" --wait --timeout 1h --output-format json)" || true
+            echo "$RESULT"
+            if [ "$(jq -r '.status // empty' <<< "$RESULT")" != "Accepted" ]; then
+              ID="$(jq -r '.id // empty' <<< "$RESULT")"
+              if [ -n "$ID" ]; then
+                xcrun notarytool log "$ID" "${notary[@]}" || true
+              fi
+              echo "::error::Apple didn't notarize the installer."
+              exit 1
+            fi
+            xcrun stapler staple "$PKG"
+            xcrun stapler validate "$PKG"
+          fi
+
+      - name: Remove signing keychain
+        if: always() && runner.os == 'macOS'
+        shell: bash
+        run: |
+          if [ -f "$RUNNER_TEMP/signing.keychain-db" ]; then
+            security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
+          fi
 
       - name: Upload release package
         uses: actions/upload-artifact@v4
@@ -337,6 +509,7 @@ jobs:
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_URL: ${{ github.event.pull_request.html_url }}
           AAX_SIGNED: ${{ secrets.PACE_ACCOUNT != '' }}
+          MAC_NOTARIZED: ${{ secrets.APPLE_NOTARY_APPLE_ID != '' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -354,6 +527,11 @@ jobs:
               printf '\nThe AAX plug-ins are PACE-signed and load in Pro Tools.\n'
             else
               printf '\nThe AAX plug-ins are not PACE-signed, so they only load in Pro Tools Developer.\n'
+            fi
+            if [ "$MAC_NOTARIZED" = "true" ]; then
+              printf '\nThe macOS installer is signed and notarized by Apple.\n'
+            else
+              printf '\nThe macOS installer is not notarized: if macOS blocks it, allow it under System Settings → Privacy & Security.\n'
             fi
           } > RELEASE_NOTES.md
 

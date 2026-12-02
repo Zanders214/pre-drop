@@ -3,6 +3,7 @@
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_data_structures/juce_data_structures.h>
 #include <atomic>
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -41,6 +42,11 @@ public:
 
     /** Goes back to the built-in noise riser. */
     void clear();
+
+    /** Called after the user changes the sample or its timing (load(),
+        clear(), setTiming()), not after a restore: the processor tells the
+        host the project has changed. */
+    std::function<void()> onEdited;
 
     /** File name of the sample, or empty while the built-in noise is used. */
     juce::String getName() const;
@@ -131,6 +137,8 @@ private:
     // the project or not.
     juce::String loadFromData (const juce::MemoryBlock& fileData, const juce::String& name,
                                const RiserTiming* savedTiming, bool followProject);
+    void clearSample();                  // clear(), without onEdited
+    void edited() const { if (onEdited != nullptr) onEdited(); }
     bool needsRender() const;            // with the lock held
     Request makeRequest();               // with the lock held
     void renderNow();

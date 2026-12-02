@@ -74,7 +74,9 @@ public:
     /** A reverb or delay supplied from outside (a hosted plugin), used in place
         of the built-in one. It gets the high-passed signal and must return its
         100%-wet output in place; the engine sets its level exactly as it would
-        the built-in effect's. Called on the audio thread. */
+        the built-in effect's. Called on the audio thread, once for each piece
+        of the host's block in order: one piece, unless the block is larger
+        than the engine was prepared for. */
     struct ExternalEffect
     {
         virtual ~ExternalEffect() = default;
@@ -226,16 +228,50 @@ public:
     void process (juce::AudioBuffer<float>& buffer) PREDROP_RT_NONBLOCKING
     {
         const int numSamples = buffer.getNumSamples();
-        const int channels   = juce::jmin (numCh, buffer.getNumChannels());
+        const int channels   = juce::jmin (numCh, buffer.getNumChannels(), maxChannels);
+        const int capacity   = buffers.dry.getNumSamples();   // 0 until prepare()
 
-        if (numSamples <= 0 || channels <= 0)
+        if (numSamples <= 0 || channels <= 0 || capacity <= 0)
             return;
+
+        auto* const* data = buffer.getArrayOfWritePointers();
+        if (numSamples <= capacity)
+        {
+            run ({ data, channels, numSamples });
+            return;
+        }
+
+        // A host may hand over more than the block size it prepared us with
+        // (some do in an offline render, or after changing the buffer size
+        // without preparing again). The work buffers only hold that many
+        // samples, so take the block in pieces of that size, moving the
+        // transport on for each as the host would have.
+        const HostTransport whole = transport;
+        const double quarterNotesPerSample = whole.playing && whole.bpm > 0.0 ? whole.bpm / (60.0 * sr) : 0.0;
+        std::array<float*, maxChannels> piece {};
+        for (int start = 0; start < numSamples; start += capacity)
+        {
+            for (int ch = 0; ch < channels; ++ch)
+                piece[(size_t) ch] = data[ch] + start;
+            transport.ppq = whole.ppq + start * quarterNotesPerSample;
+            run ({ piece.data(), channels, juce::jmin (capacity, numSamples - start) });
+        }
+    }
+
+private:
+    using Block = SampleBlock;
+
+    // process() for a block that fits the work buffers.
+    void run (const Block& block) PREDROP_RT_NONBLOCKING
+    {
+        const int numSamples = block.numSamples;
+        const int channels   = block.channels;
 
         riser.adoptSample();
 
         // Keep a clean copy of the input for the final dry/wet mix.
         for (int ch = 0; ch < channels; ++ch)
-            buffers.dry.copyFrom (ch, 0, buffer, ch, 0, numSamples);
+            buffers.dry.copyFrom (ch, 0, block.data[ch], numSamples);
 
         // A host that stopped calling us through a stretch of silence (Logic,
         // Cubase, Studio One and others do, to save CPU) leaves everything as
@@ -254,7 +290,6 @@ public:
         if (resumed)
             snapSmoothers();
         const Engaged on = engageEffects();
-        const Block block { buffer.getArrayOfWritePointers(), channels, numSamples };
 
         // --- 1. High-pass (per sample so the rising cutoff stays zipper-free) ----
         if (on.hpf)
@@ -262,11 +297,11 @@ public:
 
         // The high-passed signal is what reverb, delay and riser all ride on.
         const float riserRmsStart = riser.followSignalLevel (block);
-        keepExternalSends (buffer, channels, numSamples);
+        keepExternalSends (block);
 
         // --- 2. Reverb, wet only, on a copy of the high-passed signal ------------
         const int reverbChannels = juce::jmin (channels, 2);
-        runReverb (buffer, on.reverb, reverbChannels);
+        runReverb (block, on.reverb, reverbChannels);
 
         // --- 3. Delay / echo with feedback (fed the high-passed signal) ---------
         runDelay (block, on.delay);
@@ -296,9 +331,6 @@ public:
         // --- 5. Global dry/wet mix + output trim (per sample) -------------------
         mixAndTrim (block);
     }
-
-private:
-    using Block = SampleBlock;
 
     // Which effects run this block.
     struct Engaged
@@ -449,26 +481,26 @@ private:
 
     // Keeps the high-passed signal aside for any external effects (stage 3b):
     // the delay stage writes over it.
-    void keepExternalSends (const juce::AudioBuffer<float>& buffer, int channels, int numSamples) noexcept
+    void keepExternalSends (const Block& b) noexcept
     {
         for (int slot = 0; slot < 2; ++slot)
         {
             if ((slot == 0 ? external.reverb : external.delay) == nullptr)
                 continue;
-            for (int ch = 0; ch < juce::jmin (channels, externalChannels); ++ch)
+            for (int ch = 0; ch < juce::jmin (b.channels, externalChannels); ++ch)
             {
                 if (release.isActive())   // the downlifter: only the tail rings on
-                    buffers.external.clear (slot * externalChannels + ch, 0, numSamples);
+                    buffers.external.clear (slot * externalChannels + ch, 0, b.numSamples);
                 else
-                    buffers.external.copyFrom (slot * externalChannels + ch, 0, buffer, ch, 0, numSamples);
+                    buffers.external.copyFrom (slot * externalChannels + ch, 0, b.data[ch], b.numSamples);
             }
         }
     }
 
     // The built-in reverb, wet only, into buffers.reverb (summed in later).
-    void runReverb (const juce::AudioBuffer<float>& buffer, bool on, int reverbChannels)
+    void runReverb (const Block& b, bool on, int reverbChannels)
     {
-        const int numSamples   = buffer.getNumSamples();
+        const int numSamples   = b.numSamples;
         const float reverbSize  = sm.reverbSize.skip (numSamples);
         const float reverbLevel = sm.reverbWet.skip (numSamples);
         if (! on)
@@ -481,7 +513,7 @@ private:
             if (release.isActive())   // the downlifter: only the tail rings on
                 buffers.reverb.clear (ch, 0, numSamples);
             else
-                buffers.reverb.copyFrom (ch, 0, buffer, ch, 0, numSamples);
+                buffers.reverb.copyFrom (ch, 0, b.data[ch], numSamples);
         }
 
         // PRE-DELAY: the send reaches the room that much later. At 0 ms (the
@@ -705,6 +737,7 @@ private:
     // The input kept for the dry/wet mix, the built-in reverb's send, and the
     // external effects' sends (two channels each: reverb, then delay).
     static constexpr int externalChannels = 2;
+    static constexpr int maxChannels      = 8;   // more than the plugin's stereo, for the engine on its own
     struct Buffers
     {
         juce::AudioBuffer<float> dry;

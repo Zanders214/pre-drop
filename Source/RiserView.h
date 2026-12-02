@@ -36,7 +36,15 @@ public:
 
         // Hidden until a double-click; it owns the text editor while typing.
         entry.setJustificationType (juce::Justification::centred);
-        entry.onTextChange  = [this] { setValue (getValueFromText (entry.getText()), juce::sendNotificationSync); };
+        entry.onTextChange  = [this]
+        {
+            // Text with no number in it leaves the value alone (read as 0, it
+            // would drop to the minimum).
+            if (const auto typed = entry.getText().trim(); typed.containsAnyOf ("0123456789"))
+                setValue (getValueFromText (typed), juce::sendNotificationSync);
+            else
+                entry.setText (getTextFromValue (getValue()), juce::dontSendNotification);
+        };
         entry.onEditorHide  = [this] { entry.setVisible (false); };
         addChildComponent (entry);
     }
