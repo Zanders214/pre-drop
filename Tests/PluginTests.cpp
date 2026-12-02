@@ -2215,39 +2215,33 @@ void testPresets()
             check (presets.remove ("Not There").isNotEmpty() && presets.remove ("  ").isNotEmpty(), "deleting one that isn't there is refused");
 
             // Export: a preset always ends in .predrop. Named otherwise in the
-            // save dialog, which then checked a different file, it asks before
-            // replacing a preset already there.
+            // save dialog, which then checked a different file, it asks over
+            // the editor before replacing a file already there.
             {
                 const auto out = root.getChildFile ("Out");
                 out.createDirectory();
                 const auto kept = out.getChildFile ("Keep.predrop");
                 kept.replaceWithText ("keep me");
-                // JUCE puts the question up on the next turn of the message loop.
-                const auto question = []
-                {
-                    auto* modal = juce::ModalComponentManager::getInstance()->getModalComponent (0);
-                    return dynamic_cast<juce::AlertWindow*> (modal);
-                };
 
                 pill->exportChosen (out.getChildFile ("Keep.txt"));
-                check (pumpUntil ([&] { return question() != nullptr; }) && kept.loadFileAsString() == "keep me",
-                       "exporting as Keep.txt, with Keep.predrop already there, asks first");
-                if (auto* box = question())
-                    box->exitModalState (0);
-                check (pumpUntil ([&] { return question() == nullptr; }) && kept.loadFileAsString() == "keep me",
-                       "Cancel leaves the preset there as it was");
+                auto* replacing = pill->getReplacePrompt();
+                check (replacing != nullptr && replacing->getParentComponent() == editor.get()
+                         && replacing->getMessage().contains ("\"Keep.predrop\"")
+                         && replacing->confirm().getButtonText() == "REPLACE" && kept.loadFileAsString() == "keep me",
+                       "exporting as Keep.txt, with Keep.predrop already there, asks first, over the editor");
+                pill->finishReplacing (0);
+                check (pill->getReplacePrompt() == nullptr && kept.loadFileAsString() == "keep me",
+                       "Cancel leaves the file there as it was");
 
                 pill->exportChosen (out.getChildFile ("Keep.txt"));
-                pumpUntil ([&] { return question() != nullptr; });
-                if (auto* box = question())
-                    box->exitModalState (1);
-                check (pumpUntil ([&] { return kept.loadFileAsString() != "keep me"; })
+                if (auto* again = pill->getReplacePrompt())
+                    again->confirm().triggerClick();
+                check (pumpUntil ([&] { return kept.loadFileAsString() != "keep me"; }) && pill->getReplacePrompt() == nullptr
                          && presets.importFrom (kept).isEmpty(),
-                       "Replace writes the preset over it");
+                       "REPLACE writes the preset over it");
 
                 pill->exportChosen (out.getChildFile ("Fresh.txt"));
-                pumpMessages (50);
-                check (question() == nullptr && out.getChildFile ("Fresh.predrop").existsAsFile(),
+                check (pill->getReplacePrompt() == nullptr && out.getChildFile ("Fresh.predrop").existsAsFile(),
                        "with nothing there, it's written straight away as Fresh.predrop");
                 presets.load (presets.fileFor ("From The Pill"));
             }
