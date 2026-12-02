@@ -16,11 +16,13 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include "PreDropLookAndFeel.h"
+#include "SavedData.h"
 
 #include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstdio>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <string>
@@ -596,17 +598,72 @@ void testRiserSampleLoading()
                + std::to_string (p.getRiser().getLengthSeconds()) + " s)");
 
     // The same through a shared preset or saved set, which carry the file.
+    const auto restoreSample = [&p] (const juce::String& data)
+    {
+        juce::ValueTree preset ("PRESET");
+        juce::ValueTree sample (RiserSource::stateTag);
+        sample.setProperty ("name", "crafted.wav", nullptr);
+        sample.setProperty ("data", data, nullptr);
+        preset.appendChild (sample, nullptr);
+        p.getRiser().restoreFrom (preset);
+    };
     p.getRiser().clear();
-    juce::ValueTree preset ("PRESET");
-    juce::ValueTree sample (RiserSource::stateTag);
-    sample.setProperty ("name", "crafted.wav", nullptr);
-    sample.setProperty ("data", fastBytes.toBase64Encoding(), nullptr);
-    preset.appendChild (sample, nullptr);
-    p.getRiser().restoreFrom (preset);
+    restoreSample (fastBytes.toBase64Encoding());
     check (p.getRiser().getName().isEmpty(), "and so is one inside a preset");
+
+    // The saved text declares the file's size ahead of its data, and that much
+    // is set aside before any of it is read. Text declaring more than it
+    // carries is refused unread, and the riser goes back to noise.
+    restoreSample (shortBytes.toBase64Encoding());
+    check (p.getRiser().getName() == "crafted.wav", "a preset's own file loads from its saved text");
+    for (const auto& [data, what] : { std::pair<juce::String, const char*> { "999999999.AAAA", "declares 1 GB but carries 3 bytes" },
+                                      { "-8.AAAA", "declares a negative size" },
+                                      { "99999999999999999999.AAAA", "declares more than 64 bits can count" },
+                                      { "AAAA", "declares no size" } })
+    {
+        restoreSample (shortBytes.toBase64Encoding());
+        restoreSample (data);
+        check (p.getRiser().getName().isEmpty(), std::string ("a preset whose file ") + what + " is refused");
+    }
 
     for (const auto& f : { fast, truncated })
         f.deleteFile();
+}
+
+void testSavedData()
+{
+    std::printf ("Saved data:\n");
+
+    // Every length round-trips, whatever padding its last characters need.
+    bool roundTrips = true;
+    for (int size : { 0, 1, 2, 3, 4, 5, 100 })
+    {
+        juce::MemoryBlock original ((size_t) size);
+        for (int i = 0; i < size; ++i)
+            original[i] = (char) (i * 37 + 11);
+        juce::MemoryBlock decoded;
+        roundTrips = roundTrips && SavedData::decode (original.toBase64Encoding(), decoded) && decoded == original;
+    }
+    check (roundTrips, "saved data of every length decodes to what was saved");
+
+    // A refusal leaves the block as it was: JUCE's decoder never ran, so it
+    // never set aside the size the text claimed.
+    const juce::MemoryBlock before ("untouched", 9);
+    const auto refuses = [&before] (const juce::String& text, juce::int64 limit)
+    {
+        auto out = before;
+        return ! SavedData::decode (text, out, limit) && out == before;
+    };
+    juce::MemoryBlock hundred (100, true);
+    const auto big = std::numeric_limits<juce::int64>::max();
+    check (refuses ("999999999.AAAA", big), "text declaring 1 GB but carrying 3 bytes is refused untouched");
+    check (refuses ("4294967297.AAAA", big), "and text declaring more than 4 GB");
+    check (refuses ("99999999999999999999.AAAA", big), "and a size too long to count");
+    check (refuses ("-1.AAAA", big) && refuses ("1e9.AAAA", big) && refuses (".AAAA", big) && refuses ("AAAA", big) && refuses ({}, big),
+           "and a negative, malformed or missing size");
+    check (refuses (hundred.toBase64Encoding(), 99), "honest data over the caller's limit is refused");
+    juce::MemoryBlock atLimit;
+    check (SavedData::decode (hundred.toBase64Encoding(), atLimit, 100) && atLimit == hundred, "and data at the limit decodes");
 }
 
 void testRiserSampleEditor()
@@ -1562,6 +1619,24 @@ void testEffectPlugins()
     reopened.setStateInformation (state.getData(), (int) state.getSize());
     check (reopened.getEffectPlugins().getName (Slot::reverb) == "ZandersPreDrop" && reopened.getEffectPlugins().getName (Slot::delay).isEmpty(),
            "a reopened set has its plug-in back");
+
+    // Saved settings declaring more than they carry are refused unread: the
+    // plug-in still loads, from its own defaults.
+    {
+        auto damaged = juce::AudioProcessor::getXmlFromBinary (state.getData(), (int) state.getSize());
+        auto* plugins = damaged != nullptr ? damaged->getChildByName ("EFFECT_PLUGINS") : nullptr;
+        auto* damagedSlot = plugins != nullptr ? plugins->getChildByName ("SLOT") : nullptr;
+        juce::MemoryBlock damagedState;
+        if (damagedSlot != nullptr)
+        {
+            damagedSlot->setAttribute ("state", "999999999.AAAA");
+            juce::AudioProcessor::copyXmlToBinary (*damaged, damagedState);
+        }
+        PreDropAudioProcessor fromDamaged;
+        fromDamaged.setStateInformation (damagedState.getData(), (int) damagedState.getSize());
+        check (damagedSlot != nullptr && fromDamaged.getEffectPlugins().getName (Slot::reverb) == "ZandersPreDrop",
+               "a plug-in whose saved settings declare 1 GB but carry 3 bytes loads with its defaults");
+    }
 
     // A host restoring on another thread leaves the plug-ins for the message
     // thread to load. A restore there in the meantime is the newer one: the
@@ -2530,6 +2605,7 @@ int main()
     testStateRoundTrip();
     testEditor();
     testBuildUpCurveDrag();
+    testSavedData();
     testRiserSampleLoading();
     testRiserSampleEditor();
     testRiserTiming();

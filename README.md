@@ -333,6 +333,7 @@ Source/
   RtHandoff.h                lock-free hand-over of objects to the audio thread
   RawParameters.h            every parameter's live value, found once, read on the audio thread
   RtSafety.h                 PREDROP_RT_NONBLOCKING: arms RealtimeSanitizer on the audio callback
+  SavedData.h                decoding a set's saved binary data, refusing sizes it doesn't carry
   HostedEffect.h             a VST3 effect standing in for the reverb / delay, and its window
   EffectSlotButton.h         the reverb / delay source pill: built-in or a VST3, its menu and warnings
   LinkHub.h                  process-wide link between the MAIN and its TRACK / RETURN instances

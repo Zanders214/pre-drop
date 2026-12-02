@@ -1,4 +1,5 @@
 #include "RiserSource.h"
+#include "SavedData.h"
 
 #include <signalsmith-stretch/signalsmith-stretch.h>
 
@@ -390,7 +391,7 @@ void RiserSource::restoreFrom (const juce::ValueTree& state)
 {
     const auto sample = state.getChildWithName (stateTag);
     juce::MemoryBlock fileData;
-    if (! sample.isValid() || ! fileData.fromBase64Encoding (sample["data"].toString()))
+    if (! sample.isValid() || ! SavedData::decode (sample["data"].toString(), fileData, maxFileBytes))
     {
         clearSample();
         return;

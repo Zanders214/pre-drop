@@ -1,4 +1,5 @@
 #include "EffectPlugins.h"
+#include "SavedData.h"
 
 const juce::Identifier EffectPlugins::stateTag { "EFFECT_PLUGINS" };
 
@@ -159,7 +160,8 @@ void EffectPlugins::restore (Slot slot, const juce::ValueTree& saved)
     }
 
     juce::MemoryBlock pluginState;
-    pluginState.fromBase64Encoding (saved["state"].toString());
+    if (! SavedData::decode (saved["state"].toString(), pluginState))
+        pluginState.reset();   // damaged: the plug-in starts from its defaults
 
     if (! juce::File::isAbsolutePath (description.fileOrIdentifier)
         || ! juce::File (description.fileOrIdentifier).exists()
