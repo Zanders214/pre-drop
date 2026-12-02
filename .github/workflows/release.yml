@@ -101,30 +101,41 @@ jobs:
           WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
         run: |
           set -euo pipefail
-          required=(PACE_ACCOUNT PACE_PASSWORD PACE_WCGUID)
+          # The PACE secrets alone turn AAX signing on. The certificate it signs
+          # with is shared on macOS with the VST3, AU and app (Developer ID
+          # Application), so those secrets being set without PACE's is a
+          # release without PACE signing, not a partial PACE configuration.
+          pace=(PACE_ACCOUNT PACE_PASSWORD PACE_WCGUID)
+          pace_set=0
+          for name in "${pace[@]}"; do
+            if [ -n "${!name:-}" ]; then
+              pace_set=$((pace_set + 1))
+            fi
+          done
+          if [ "$pace_set" -eq 0 ]; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::PACE secrets are not set, so the AAX is not PACE-signed and only loads in Pro Tools Developer."
+            exit 0
+          fi
+
+          # Turned on, AAX signing needs all of PACE's and the platform's certificate.
+          required=("${pace[@]}")
           if [ "$RUNNER_OS" = "macOS" ]; then
             required+=(APPLE_CERTIFICATE_P12 APPLE_CERTIFICATE_PASSWORD APPLE_SIGN_ID)
           else
             required+=(WINDOWS_CERTIFICATE_PFX WINDOWS_CERTIFICATE_PASSWORD)
           fi
-          set_count=0
           missing=()
           for name in "${required[@]}"; do
-            if [ -n "${!name}" ]; then
-              set_count=$((set_count + 1))
-            else
+            if [ -z "${!name:-}" ]; then
               missing+=("$name")
             fi
           done
-          if [ "$set_count" -eq 0 ]; then
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::AAX signing secrets are not set, so the AAX is not PACE-signed and only loads in Pro Tools Developer."
-          elif [ "${#missing[@]}" -gt 0 ]; then
+          if [ "${#missing[@]}" -gt 0 ]; then
             echo "::error::AAX signing is partly configured. Missing secrets for ${RUNNER_OS}: ${missing[*]}"
             exit 1
-          else
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
           fi
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
 
       # Signing the macOS release: the VST3, AU and app with the Developer ID
       # Application certificate (the same one the AAX uses), the installer with
@@ -307,11 +318,13 @@ jobs:
           cp -R "$SIGNED" "$AAX"
           "$WRAPTOOL" verify --verbose --in "$AAX"
 
-      - name: Codesign VST3, AU and app (macOS)
+      - name: Codesign VST3, AU, app and unwrapped AAX (macOS)
         if: steps.macsign.outputs.codesign == 'true'
         shell: bash
         env:
           APPLE_SIGN_ID: ${{ secrets.APPLE_SIGN_ID }}
+          AAX: ${{ steps.aax.outputs.path }}
+          PACE_SIGNED: ${{ steps.pace.outputs.enabled }}
         run: |
           set -euo pipefail
           # Hardened runtime and a secure timestamp, as notarization asks. The
@@ -324,12 +337,21 @@ jobs:
           AU="$(find build/PreDrop_artefacts -type d -name '*.component' -print -quit)"
           APP="$(find build/PreDrop_artefacts -type d -name 'ZandersPreDrop.app' -print -quit)"
           ENTITLEMENTS="$(find build/PreDrop_artefacts -type f -name 'PreDrop_Standalone.entitlements' -print -quit)"
-          test -n "$VST3" && test -n "$AU" && test -n "$APP" && test -n "$ENTITLEMENTS"
+          test -n "$VST3" && test -n "$AU" && test -n "$APP" && test -n "$ENTITLEMENTS" && test -n "$AAX"
 
           sign "$VST3"
           sign "$AU"
           sign --entitlements "$ENTITLEMENTS" "$APP"
-          for bundle in "$VST3" "$AU" "$APP"; do
+          bundles=("$VST3" "$AU" "$APP")
+          # The installer carries the AAX too, and notarizing it needs every
+          # bundle inside signed. Without PACE, wraptool didn't sign it, so it
+          # gets the same Developer ID signature (it still only loads in Pro
+          # Tools Developer). Re-signing a PACE-wrapped AAX would break it.
+          if [ "$PACE_SIGNED" != true ]; then
+            sign "$AAX"
+            bundles+=("$AAX")
+          fi
+          for bundle in "${bundles[@]}"; do
             codesign --verify --strict --verbose=2 "$bundle"
           done
 

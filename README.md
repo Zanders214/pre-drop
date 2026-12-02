@@ -253,8 +253,9 @@ Pro Tools Developer.
 #### Signing
 
 The release workflow signs the AAX with PACE's `wraptool` when these repository
-secrets are set, and leaves it unsigned (with a notice in the run) when none are
-(the macOS plug-ins, app and installer have their own; see
+secrets are set. The three PACE secrets turn it on: with none of them set the AAX
+isn't PACE-signed (with a notice in the run), whatever certificates are set for the
+macOS plug-ins, app and installer (see
 [Signing the macOS release](#signing-the-macos-release)):
 
 | Secret | Used for |
@@ -265,8 +266,8 @@ secrets are set, and leaves it unsigned (with a notice in the run) when none are
 | `APPLE_SIGN_ID` | That certificate's identity, e.g. `Developer ID Application: Name (TEAMID)` (macOS) |
 | `WINDOWS_CERTIFICATE_PFX`, `WINDOWS_CERTIFICATE_PASSWORD` | Base64 of your code-signing certificate (`.pfx`) and its password (Windows) |
 
-If only some of a platform's secrets are set the release fails, rather than quietly
-shipping an unsigned AAX. `wraptool` comes with PACE's Eden tools and needs iLok
+If any PACE secret is set but not all of them, or not the platform's certificate,
+the release fails rather than quietly shipping an AAX Pro Tools won't load. `wraptool` comes with PACE's Eden tools and needs iLok
 License Manager, neither of which GitHub's hosted runners have, so signed releases
 need a runner where they are installed. The workflow looks for `wraptool` on the
 `PATH`, at PACE's default macOS location, or at the path in the `PACE_WRAPTOOL`
@@ -289,10 +290,10 @@ one before:
 
 | Step | Secrets | What it does |
 |---|---|---|
-| Code signing | `APPLE_CERTIFICATE_P12`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGN_ID` (the AAX's, above) | Signs the VST3, AU and standalone app with the hardened runtime and a secure timestamp. The app gets JUCE's entitlements from `CMakeLists.txt`: audio input, and loading other developers' VST3s into its effect slots |
+| Code signing | `APPLE_CERTIFICATE_P12`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGN_ID` (the AAX's, above) | Signs the VST3, AU and standalone app with the hardened runtime and a secure timestamp. The app gets JUCE's entitlements from `CMakeLists.txt`: audio input, and loading other developers' VST3s into its effect slots. Without the PACE secrets the AAX is signed the same way, so a notarized installer can carry it (it still only loads in Pro Tools Developer) |
 | Installer signing | `APPLE_INSTALLER_CERTIFICATE_P12`, `APPLE_INSTALLER_CERTIFICATE_PASSWORD` | Base64 of your Developer ID Installer certificate (`.p12`) and its password |
 | | `APPLE_INSTALLER_SIGN_ID` | That certificate's identity, e.g. `Developer ID Installer: Name (TEAMID)` |
-| Notarization | `APPLE_NOTARY_APPLE_ID`, `APPLE_NOTARY_PASSWORD`, `APPLE_TEAM_ID` | The Apple ID, an app-specific password for it and your team ID, for `notarytool`. The installer is submitted, and stapled once Apple accepts it. The AAX is then also signed with the hardened runtime (`wraptool --extrasigningoptions`) |
+| Notarization | `APPLE_NOTARY_APPLE_ID`, `APPLE_NOTARY_PASSWORD`, `APPLE_TEAM_ID` | The Apple ID, an app-specific password for it and your team ID, for `notarytool`. The installer is submitted, and stapled once Apple accepts it. A PACE-signed AAX is then also signed with the hardened runtime (`wraptool --extrasigningoptions`) |
 
 Every certificate goes into one temporary keychain, deleted at the end of the job.
 
