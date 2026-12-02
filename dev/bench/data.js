@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796209682288,
+  "lastUpdate": 1796210547176,
   "repoUrl": "https://github.com/ZandersAudio/pre-drop",
   "entries": {
     "ZandersPreDrop DSP": [
@@ -1189,6 +1189,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "DSP load @48k/512",
             "value": 0.355,
+            "unit": "%"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "152227414+Zanders214@users.noreply.github.com",
+            "name": "Dennis Zanders",
+            "username": "Zanders214"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "efbea4b0fb456e18e24eb874c1733572254c6a9e",
+          "message": "Merge pull request #39 from ZandersAudio/dev\n\ndev to main",
+          "timestamp": "2026-12-02T12:19:34+01:00",
+          "tree_id": "9aae91713d8bb6aed9144bd91b0da4fddce94da6",
+          "url": "https://github.com/ZandersAudio/pre-drop/commit/efbea4b0fb456e18e24eb874c1733572254c6a9e"
+        },
+        "date": 1796210546729,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "processBlock",
+            "value": 35279.427,
+            "unit": "ns/block"
+          },
+          {
+            "name": "DSP load @48k/512",
+            "value": 0.331,
             "unit": "%"
           }
         ]
