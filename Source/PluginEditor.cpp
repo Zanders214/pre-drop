@@ -14,6 +14,17 @@ namespace
     constexpr float kDesignHeight = 540.0f;
     constexpr float kPanelPad     = 26.0f;
 
+    // Pro Tools won't make a plug-in window narrower than its own header (about
+    // 453 pt), so a narrower editor sits between grey bands. As an AAX the
+    // editor therefore opens, and stays, at least this wide; everywhere else
+    // the design size is the least it goes.
+    constexpr float kProToolsLeastWidth = 456.0f;
+
+    float leastScale (juce::AudioProcessor::WrapperType wrapper)
+    {
+        return wrapper == juce::AudioProcessor::wrapperType_AAX ? kProToolsLeastWidth / kDesignWidth : 1.0f;
+    }
+
     // The wordmark style (bold, 0.04 em), at 16 px rather than the design's 17.
     juce::Font wordmarkFont (float s) { return Fonts::sans (16.0f * s, true, 0.04f); }
 
@@ -221,10 +232,13 @@ PreDropAudioProcessorEditor::PreDropAudioProcessorEditor (PreDropAudioProcessor&
     setResizable (true, true);
     if (auto* constrainer = getConstrainer())
         constrainer->setFixedAspectRatio ((double) kDesignWidth / (double) kDesignHeight);
-    setResizeLimits ((int) kDesignWidth, (int) kDesignHeight,
+    const float least = leastScale (p.wrapperType);
+    const int leastWidth  = juce::roundToInt (kDesignWidth  * least);
+    const int leastHeight = juce::roundToInt (kDesignHeight * least);
+    setResizeLimits (leastWidth, leastHeight,
                      (int) (kDesignWidth * 2.0f), (int) (kDesignHeight * 2.0f));
 
-    setSize ((int) kDesignWidth, (int) kDesignHeight);
+    setSize (leastWidth, leastHeight);
     applyRole();
     startTimerHz (30);
 }
