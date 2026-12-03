@@ -360,6 +360,31 @@ void testStateRoundTrip()
 }
 
 // ---- Editor -----------------------------------------------------------------
+// Pro Tools won't make its plug-in window narrower than its own header, so the
+// AAX opens wide enough to fill it, in the same 2:3 shape, and can't be made
+// narrower; every other format keeps the 360 x 540 design size as its least.
+void testProToolsEditorSize()
+{
+    std::printf ("Editor size in Pro Tools:\n");
+
+    juce::AudioProcessor::setTypeOfNextNewPlugin (juce::AudioProcessor::wrapperType_AAX);
+    PreDropAudioProcessor aax;
+    juce::AudioProcessor::setTypeOfNextNewPlugin (juce::AudioProcessor::wrapperType_Undefined);
+    std::unique_ptr<juce::AudioProcessorEditor> editor (aax.createEditor());
+
+    check (editor->getWidth() == 456 && editor->getHeight() == 684, "an AAX editor opens at 456 x 684");
+    editor->setBoundsConstrained ({ 0, 0, 360, 540 });   // as a drag of the resize corner would
+    check (editor->getWidth() == 456 && editor->getHeight() == 684, "an AAX editor can't be made narrower than Pro Tools' header");
+    editor->setBoundsConstrained ({ 0, 0, 720, 1080 });
+    check (editor->getWidth() == 720 && editor->getHeight() == 1080, "an AAX editor still grows to twice the design size");
+
+    juce::AudioProcessor::setTypeOfNextNewPlugin (juce::AudioProcessor::wrapperType_VST3);
+    PreDropAudioProcessor vst3;
+    juce::AudioProcessor::setTypeOfNextNewPlugin (juce::AudioProcessor::wrapperType_Undefined);
+    std::unique_ptr<juce::AudioProcessorEditor> other (vst3.createEditor());
+    check (other->getWidth() == 360 && other->getHeight() == 540, "other formats still open at the 360 x 540 design size");
+}
+
 void testEditor()
 {
     std::printf ("Editor:\n");
@@ -2799,6 +2824,7 @@ int main()
     testProcessing();
     testStateRoundTrip();
     testEditor();
+    testProToolsEditorSize();
     testBuildUpCurveDrag();
     testSavedData();
     testRiserSampleLoading();
