@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796230285363,
+  "lastUpdate": 1796320726655,
   "repoUrl": "https://github.com/ZandersAudio/pre-drop",
   "entries": {
     "ZandersPreDrop DSP": [
@@ -1389,6 +1389,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "DSP load @48k/512",
             "value": 0.379,
+            "unit": "%"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "152227414+Zanders214@users.noreply.github.com",
+            "name": "Dennis Zanders",
+            "username": "Zanders214"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "fde2ef8a75a748a5710a7e200c80ea01781106df",
+          "message": "Merge pull request #44 from ZandersAudio/claude/protools-editor-width\n\nOpen the AAX editor wide enough to fill Pro Tools' plug-in window",
+          "timestamp": "2026-12-03T18:55:11+01:00",
+          "tree_id": "61458e181a3396375e6ce0c93bf2c7588c067f4a",
+          "url": "https://github.com/ZandersAudio/pre-drop/commit/fde2ef8a75a748a5710a7e200c80ea01781106df"
+        },
+        "date": 1796320725904,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "processBlock",
+            "value": 31818.648,
+            "unit": "ns/block"
+          },
+          {
+            "name": "DSP load @48k/512",
+            "value": 0.298,
             "unit": "%"
           }
         ]
